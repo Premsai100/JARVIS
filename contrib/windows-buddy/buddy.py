@@ -16,6 +16,7 @@ up between requests; scroll / new tab / open <app> run with no model call) and d
   python buddy.py --live                # acts for real, asks before risky steps
   python buddy.py --live --no-confirm   # acts for real, never asks
   python buddy.py --selftest            # logic checks, no UI
+  Started at sign-in by a shortcut in the Startup folder (pythonw, no window); output goes to ~/.freefall/buddy.log
 Extra args go straight to `freefall run`. Ctrl+C in the terminal quits.
 """
 import ctypes, difflib, os, queue, re, signal, sqlite3, subprocess, sys, tempfile, threading, time, wave
@@ -653,6 +654,12 @@ class Runner:
 
 
 def main():
+    if sys.stdout is None:  # started by pythonw (Windows startup): no console, so log to a file
+        log = os.path.expanduser("~/.freefall/buddy.log")
+        if os.path.exists(log) and os.path.getsize(log) > 2_000_000:
+            os.replace(log, log + ".old")
+        sys.stdout = sys.stderr = open(log, "a", encoding="utf-8", buffering=1)
+        print(f"--- buddy started {time.strftime('%Y-%m-%d %H:%M:%S')}")
     if not single_instance():
         sys.exit("buddy is already running (see the tray icon); quit that one first")
     if found := load_keys():
