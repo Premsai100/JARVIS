@@ -29,6 +29,7 @@ DEFAULT_KEY_ENVS: dict[str, list[str]] = {
     "gemini": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
     "openrouter": ["OPENROUTER_API_KEY"],
     "deepseek": ["DEEPSEEK_API_KEY"],
+    "sarvam": ["SARVAM_API_KEY"],
     "vercel": ["AI_GATEWAY_API_KEY"],
     "openai-compatible": ["OPENAI_COMPATIBLE_API_KEY"],
     "deepgram": ["DEEPGRAM_API_KEY"],
@@ -44,6 +45,7 @@ DEFAULT_BASE_URLS: dict[str, str] = {
     "gemini": "https://generativelanguage.googleapis.com/v1beta",
     "openrouter": "https://openrouter.ai/api/v1",
     "deepseek": "https://api.deepseek.com",
+    "sarvam": "https://api.sarvam.ai",
     "vercel": "https://ai-gateway.vercel.sh/v1",
     "ollama": "http://localhost:11434/v1",
     "lmstudio": "http://localhost:1234/v1",
@@ -195,6 +197,10 @@ class Config:
     max_tokens: int = 600
     frames_per_turn: int = 1
     app_response_timeout_s: float = 1.5
+    escalate: str = ""  # run --loop: a stronger planner for one retry when a task gets stuck ("" = off)
+    persona: str = ""  # run --loop: how the planner talks back (a style note in every planner prompt)
+    settle_quiet_s: float = 0.0  # wait until the screen is still this long after an action (0: off)
+    settle_max_s: float = 3.0
     coordinate_space: str = "auto"  # how the planner writes X Y: auto (per provider) | pixels | norm1000
 
     # safety

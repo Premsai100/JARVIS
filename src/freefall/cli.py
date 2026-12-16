@@ -7,6 +7,7 @@ import asyncio
 import errno
 import json
 import os
+import re
 import sys
 import time
 from contextlib import aclosing
@@ -273,6 +274,7 @@ KEY_ENV_FOR = {
     "gemini": "GEMINI_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
     "deepseek": "DEEPSEEK_API_KEY",
+    "sarvam": "SARVAM_API_KEY",
     "vercel": "AI_GATEWAY_API_KEY",
 }
 
@@ -703,15 +705,315 @@ def watch_user_input(brain, executor, loop):
     type line stops only on a takeover the brain did not ignore (not on the
     keys that answer a terminal confirmation, which the raw monitor count
     would include)."""
-    executor.user_event_count = lambda: brain.takeovers
+    current = brain if callable(brain) else (lambda: brain)  # run --loop passes a getter: one brain per task
+    executor.user_event_count = lambda: current().takeovers
 
     def on_user_input(kind, keycode=None, at=None):
         # `at`: when the monitor saw the key (UserInputMonitor.handle), else
         # now, on the monitor's thread. The loop may be busy and handle it
         # much later (Brain._answers_prompt).
-        loop.call_soon_threadsafe(brain.interrupt, f"user {kind}", keycode, time.monotonic() if at is None else at)
+        loop.call_soon_threadsafe(current().interrupt, f"user {kind}", keycode, time.monotonic() if at is None else at)
 
     return on_user_input
+
+
+# ------------------------------------------------------------------- run --loop
+def windows_open_lines(name: str) -> list[str]:
+    """`open "X"` as Start-menu steps: the CLI has no app client to open apps on Windows."""
+    from .commands import quote
+
+    return ["press cmd", "wait 400", f"type {quote(name)}", "wait 700", "press return"]
+
+
+_SPOKEN_LEAD = re.compile(
+    r"^(?:(?:so|now|okay|ok|hey|buddy|please|just|but|and|yeah|um|uh|can you|could you|will you|would you)\b[,\s]*)+", re.I
+)
+_SPOKEN_TAIL = re.compile(r"(?:[\s,]+(?:please|once|for me|now|quickly))+$", re.I)
+
+
+def spoken(text: str) -> str:
+    """A transcript as a bare command: 'Can you open the Chrome once?' -> 'open Chrome'.
+    Only trims politeness and punctuation; anything with more content stays as it is."""
+    t = re.sub(r"\b(?:um+|uh+|erm|hmm+)\b[,.]?\s*", "", text, flags=re.I)  # fillers anywhere
+    t = t.strip().rstrip(".?!").strip()
+    t = _SPOKEN_TAIL.sub("", _SPOKEN_LEAD.sub("", t)).strip()
+    t = re.sub(r"^open\s+(?:a\s+)?new\s+tab$", "new tab", t, flags=re.I)
+    return re.sub(r"^open\s+(?:the|a|an|my)\s+", "open ", t, flags=re.I)
+
+
+def instant_lines(text: str, frame, pointer, app: str | None, platform: str | None = None) -> list[str] | None:
+    """Command lines for an instant command (no model call), or None for the planner."""
+    from . import instant
+
+    try:
+        intent = instant.match(text, platform=platform, app=app) or instant.match(
+            spoken(text), platform=platform, app=app
+        )
+        if intent is None:
+            return None
+        lines = instant.plan(intent, frame.width, frame.height, pointer)
+    except instant.InstantError:
+        return None
+    if (platform or sys.platform) in ("windows", "win32"):
+        out: list[str] = []
+        for line in lines:
+            if line.startswith("open "):
+                from .commands import _unquote
+
+                out += windows_open_lines(_unquote(line[5:].strip()))
+            else:
+                out.append(line)
+        lines = out
+    return lines
+
+
+# Windows apps whose screen is never sent to the model (exe names, lower case).
+PRIVATE_APPS = {"1password", "bitwarden", "keepass", "keepassxc", "lastpass", "dashlane", "enpass", "nordpass",
+                "credentialuibroker", "consent"}
+# The Start menu / search in front after an instant "open": nothing matched.
+START_MENU = {"searchhost", "startmenuexperiencehost", "searchapp"}
+
+
+def foreground_app() -> str | None:
+    """Executable name of the window in front, e.g. "chrome" (Windows only)."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    u, k = ctypes.windll.user32, ctypes.windll.kernel32
+    pid = wintypes.DWORD()
+    u.GetWindowThreadProcessId(u.GetForegroundWindow(), ctypes.byref(pid))
+    h = k.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return None
+    try:
+        buf, n = ctypes.create_unicode_buffer(520), wintypes.DWORD(520)
+        if not k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)):
+            return None
+        return Path(buf.value).stem.lower()
+    finally:
+        k.CloseHandle(h)
+
+
+class LoopControl:
+    """run --loop's control channel: one line per message on stdin.
+
+    task <text>   start a task (stops the running one first)
+    stop          stop the running task
+    yes | no      answer the pending confirmation
+    quit          stop and exit
+    """
+
+    def __init__(self, out):
+        self.out = out
+        self.lines: asyncio.Queue[str] = asyncio.Queue()
+        self.answer: asyncio.Future | None = None
+        self._loop = asyncio.get_running_loop()
+        import threading
+
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self) -> None:
+        for line in sys.stdin:
+            self._loop.call_soon_threadsafe(self._line, line.strip())
+        self._loop.call_soon_threadsafe(self._line, "quit")
+
+    def _line(self, line: str) -> None:
+        if self.answer and not self.answer.done() and line in ("yes", "no"):
+            self.answer.set_result(line == "yes")
+        elif line:
+            self.lines.put_nowait(line)
+
+    async def confirm(self, cmd, verdict) -> bool:
+        from .commands import describe_command
+
+        self.answer = self._loop.create_future()
+        self.out(f"confirm: {describe_command(cmd)} ({verdict.reason})")
+        try:
+            async with asyncio.timeout(30):
+                return await self.answer
+        except TimeoutError:
+            return False
+        finally:
+            self.answer = None
+
+
+def result_line(result) -> str:
+    if result.status == "unverified":
+        return (
+            f"result: unverified after {result.turns} turn(s), {result.commands} command(s); "
+            f"model claimed: {result.summary}"
+        )
+    return (
+        f"result: {result.status} after {result.turns} turn(s), {result.commands} command(s)"
+        + (f": {result.summary}" if result.summary else "")
+        + (f" [{result.error}]" if result.error else "")
+    )
+
+
+async def _voice_listen(cfg: Config, decider, out) -> asyncio.Task:
+    """run --loop: transcribe the microphone for as long as the process lives.
+    Every utterance is printed; the controller (e.g. buddy) decides what becomes a task."""
+    from .audio import VoicePipeline, make_stt, mic_chunks
+    from .audio.early import early_enabled
+    from .audio.stt import missing_key
+
+    stt = make_stt(cfg.stt, cfg)
+    if missing_key(stt):
+        vendor = split_spec(stt.name)[0]
+        raise SystemExit(f"No key for speech to text {stt.name}. Set {KEY_ENV_FOR.get(vendor, 'its API key')}.")
+    pipe = VoicePipeline(
+        stt,
+        None,  # every utterance: the controller decides what is chat, a task or noise (the local decider drops chat)
+        partial_every_s=cfg.partial_every_s,
+        on_intent=lambda text: out(f"voice intent: {text!r}"),
+        on_final=lambda text: out(f"voice final: {text!r}"),
+        early=early_enabled(cfg),
+    )
+    source = mic_chunks()
+    out(f"voice: microphone -> VAD -> {stt.name}")
+
+    async def run_pipe() -> None:
+        try:
+            async with aclosing(source):
+                await pipe.run(source)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            out(f"voice input stopped: {exc}")
+
+    return asyncio.create_task(run_pipe())
+
+
+async def _loop(args, cfg, out, control, make_brain, current_brain, monitor, killswitch, executor, tasks, ring,
+                display, decider, live) -> int:
+    """run --loop: one warm process (capture, model connection, microphone, hooks), many tasks."""
+    from .capture.displays import cursor_position
+    from .providers.fake import FakeProvider
+
+    from . import memory
+    from .server.session import history_hint, memory_hint
+    from .app_notes import AppNotes
+    from .providers import get_provider
+
+    voice = await _voice_listen(cfg, decider, out) if args.voice else None
+    running: asyncio.Task | None = None
+    mem_path = Path(cfg.data_dir) / "memory.json"
+    history: list[tuple[str, str, bool]] = []  # this conversation: (request, result, from_user)
+
+    def remember(text: str) -> str | None:
+        """Memory commands answered without the model; None for an ordinary task."""
+        t = spoken(text).lower()
+        if t in ("forget everything", "clear your memory", "clear memory", "forget all"):
+            memory.save(mem_path, memory.empty())
+            history.clear()
+            return "Memory cleared."
+        if t.startswith(memory._PREFIX_REMEMBER) and (pref := memory.stated_preference(spoken(text))):
+            memory.save(mem_path, memory.record(memory.load(mem_path), spoken(text)))
+            return f"I'll remember: {pref}" if memory.clean(pref) else "I won't store that: it looks like a secret."
+        return None
+
+    notes = AppNotes.in_data_dir(cfg.data_dir)
+    stronger = None  # cfg.escalate, made on first use
+
+    async def one(text: str, instant_ok: bool = True, escalated: str = "") -> None:
+        killswitch.reset()
+        if (reply := remember(text)) is not None:
+            out(f"task: {text}")
+            out(f"result: done after 0 turn(s), 0 command(s): {reply}")
+            return
+        front = foreground_app()
+        if front and front.lower() in PRIVATE_APPS:
+            # ponytail: checked when a task starts; a password manager opened mid-task is still captured
+            out(f"task: {text}")
+            out(f"result: asked after 0 turn(s), 0 command(s): {front} is in front, so I won't look at the screen. "
+                "Switch to another window and ask again.")
+            return
+        frame = ring.newest() or await ring.wait_first(timeout=2.0)
+        pointer = None
+        if frame is not None and (pos := cursor_position()) and display.width_pt:
+            k = frame.width / display.width_pt
+            x, y = (pos[0] - display.x) * k, (pos[1] - display.y) * k
+            pointer = (int(x), int(y)) if 0 <= x < frame.width and 0 <= y < frame.height else None
+        lines = instant_lines(text, frame, pointer, front) if frame is not None and instant_ok else None
+        planner = None
+        if lines:
+            out(f"instant: {' | '.join(lines)}")
+            planner = FakeProvider("instant", script="\n".join(lines + ['done "Done."']))
+        elif escalated:
+            nonlocal stronger
+            stronger = stronger or get_provider(cfg.escalate, cfg)
+            planner = stronger
+        brain = make_brain(planner)
+        current_brain[0] = brain
+        brain.frontmost_app = foreground_app  # per-app notes and the "did it open?" check need the app in front
+        brain.app_notes = notes
+        if monitor:
+            brain.user_idle = monitor.idle_for
+        request = tasks.add(text, activate=True)
+        brain.note_task_id = request.id
+        if not lines:  # the planner gets this conversation and the long-term memory, fenced as untrusted data
+            if cfg.persona:
+                brain.hints.append(f"How to talk (the user's choice): {cfg.persona}")
+            if escalated:
+                brain.hints.append(
+                    "A faster model already tried this task and stopped (" + escalated + "). Some steps may be done: "
+                    "check the screen first and never repeat a send, a post or typing that is already there."
+                )
+            stored = memory.load(mem_path)
+            for hint in ([memory_hint(c)] if (c := memory.context(stored)) else []) + (
+                [history_hint(history)] if history else []
+            ):
+                brain.hints.append(hint)
+                brain.private_hints.append(hint)  # in the prompt, never in the run log
+        out(f"task: {text}")
+        try:
+            result = await brain.run(text)
+        except asyncio.CancelledError:
+            out("result: stopped after 0 turn(s), 0 command(s): stopped by you")
+            raise
+        finally:
+            executor.release_all()
+        if result.status == "done" and (record := tasks.get(request.id)) and record.status != "done":
+            tasks.done(request.id)
+        if lines and live and lines[0] == "press cmd" and (now := foreground_app()) and now.lower() in START_MENU:
+            out(f"instant: the Start menu found no app for {text!r}; asking the model")
+            return await one(text, instant_ok=False)
+        if result.status in ("stuck", "max_turns", "unverified") and cfg.escalate and not escalated and not lines:
+            out(f"escalate: {result.status}; trying again with {cfg.escalate}")
+            return await one(text, instant_ok=False, escalated=f"{result.status}: {result.summary or ''}")
+        if result.status == "done" and not lines and len(spoken(text).split()) >= 3:
+            memory.save(mem_path, memory.record(memory.load(mem_path), spoken(text)))  # finished requests only
+        history.append((text, result.summary or result.status, True))
+        del history[:-8]
+        out(result_line(result))
+
+    def report(t: asyncio.Task) -> None:  # a failed task must say so, not vanish
+        if not t.cancelled() and (exc := t.exception()):
+            out(f"result: error after 0 turn(s), 0 command(s): {type(exc).__name__}: {exc}")
+
+    out("ready: send 'task <text>', 'stop', 'yes', 'no' or 'quit' on stdin")
+    try:
+        while True:
+            line = await control.lines.get()
+            verb, _, rest = line.partition(" ")
+            if verb in ("task", "stop", "quit") and running and not running.done():
+                killswitch.trigger("stopped by you")
+                running.cancel()
+                await asyncio.gather(running, return_exceptions=True)
+            if verb == "task" and rest.strip():
+                running = asyncio.create_task(one(rest.strip()))
+                running.add_done_callback(report)
+            elif verb == "quit":
+                return 0
+    finally:
+        if running and not running.done():
+            running.cancel()
+            await asyncio.gather(running, return_exceptions=True)
+        if voice:
+            voice.cancel()
+            await asyncio.gather(voice, return_exceptions=True)
 
 
 async def _run_async(args, cfg: Config) -> int:
@@ -791,12 +1093,13 @@ async def _run_async(args, cfg: Config) -> int:
     )
     capturer.start()
 
+    control = LoopControl(out) if getattr(args, "loop", False) else None
     gate = SafetyGate(
         decider,
         threshold=cfg.risk_threshold,
         timeout_s=cfg.risk_timeout_s,
         mode=cfg.risk_check,
-        confirm=terminal_confirm,
+        confirm=control.confirm if control else terminal_confirm,
         live=live,
         confirmations=cfg.confirmations and not getattr(args, "no_confirm", False),
         fast_path=cfg.risk_fast_path,
@@ -804,38 +1107,43 @@ async def _run_async(args, cfg: Config) -> int:
     tasks = TaskStore(Path(cfg.data_dir) / "tasks.sqlite", session=tele.session_id)
     from .act.ax import element_chain
 
-    brain = Brain(
-        provider=provider,
-        decider=decider,
-        ring=ring,
-        executor=executor,
-        gate=gate,
-        clock=clock,
-        telemetry=tele,
-        tasks=tasks,
-        killswitch=killswitch,
-        printer=out,
-        cursor=cursor_position,
-        ax_chain=None if sys.platform == "win32" else element_chain,
-        config=BrainConfig(
-            max_turns=cfg.turns_for("drive" if live else "dry-run"),
-            max_seconds=cfg.max_seconds,
-            max_tokens=cfg.max_tokens,
-            frames_per_turn=cfg.frames_per_turn,
-            app_response_timeout_s=cfg.app_response_timeout_s,
-            coordinate_space=cfg.coordinate_space,
-            language=cfg.stt_language,
-            dry_run=not live,
-            show_events=not args.quiet,
-        ),
-    )
+    def make_brain(planner=None):
+        return Brain(
+            provider=planner or provider,
+            decider=decider,
+            ring=ring,
+            executor=executor,
+            gate=gate,
+            clock=clock,
+            telemetry=tele,
+            tasks=tasks,
+            killswitch=killswitch,
+            printer=out,
+            cursor=cursor_position,
+            ax_chain=None if sys.platform == "win32" else element_chain,
+            config=BrainConfig(
+                max_turns=cfg.turns_for("drive" if live else "dry-run"),
+                max_seconds=cfg.max_seconds,
+                max_tokens=cfg.max_tokens,
+                frames_per_turn=cfg.frames_per_turn,
+                app_response_timeout_s=cfg.app_response_timeout_s,
+                settle_quiet_s=cfg.settle_quiet_s,
+                settle_max_s=cfg.settle_max_s,
+                coordinate_space=cfg.coordinate_space,
+                language=cfg.stt_language,
+                dry_run=not live,
+                show_events=not args.quiet,
+            ),
+        )
 
+    brain = make_brain()
+    current_brain = [brain]
     monitor = None
     if not args.no_tap:
         from .act.interrupt import UserInputMonitor
 
         loop = asyncio.get_running_loop()
-        on_user_input = watch_user_input(brain, executor, loop)
+        on_user_input = watch_user_input(lambda: current_brain[0], executor, loop)
         monitor = UserInputMonitor(
             killswitch,
             on_user_input=on_user_input if live else None,
@@ -857,6 +1165,19 @@ async def _run_async(args, cfg: Config) -> int:
                 "input tap on: Esc twice within 1 s stops everything"
                 + ("; your input pauses the agent" if live else "")
             )
+
+    if control:
+        try:
+            return await _loop(args, cfg, out, control, make_brain, current_brain, monitor, killswitch,
+                               executor, tasks, ring, display, decider, live)
+        finally:
+            executor.release_all()
+            capturer.stop()
+            if monitor:
+                monitor.stop()
+            await aclose_all()
+            tele.close()
+            tasks.close()
 
     task_text = args.text
     voice_task = None
@@ -1056,7 +1377,7 @@ def cmd_run(args) -> int:
             print("Windows live input requires the Esc and user-input hooks. Remove --no-tap.")
             return 2
     # Before the live confirmation and before capture starts.
-    if not (args.voice or args.voice_file or (args.text or "").strip()):
+    if not (args.voice or args.voice_file or (args.text or "").strip() or args.loop):
         print("nothing to do: pass --text or --voice/--voice-file")
         return 2
     if args.live:
@@ -1252,6 +1573,12 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--decider", help="local | openai:gpt-6-luna | structured:<provider> | jev | nemotron")
     r.add_argument("--text", help="task text")
     r.add_argument("--voice", action="store_true", help="listen on the microphone")
+    r.add_argument(
+        "--loop",
+        action="store_true",
+        help="stay running: take 'task <text>', 'stop', 'yes'/'no' and 'quit' lines on stdin, "
+        "print every utterance (with --voice); capture, model connection and microphone stay warm",
+    )
     r.add_argument("--voice-file", help="use a 16-bit WAV file as the microphone")
     r.add_argument(
         "--stt",

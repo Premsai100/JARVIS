@@ -421,3 +421,37 @@ def test_deepseek_stt_refuses_audio_over_its_cap_before_sending(monkeypatch):
 
     asyncio.run(run())
     assert len(seen) == 1, "the long one never left the Mac"
+
+
+def test_sarvam_stt_mocked(monkeypatch):
+    from unittest.mock import patch
+
+    import httpx
+
+    from freefall.audio import stt as stt_mod
+    from freefall.config import Config
+
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key")
+    seen = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return httpx.Response(200, json={"request_id": "r", "transcript": " नोटपैड खोलो ", "language_code": "hi-IN"})
+
+    async def run(spec, lang=""):
+        cfg = Config()
+        cfg.stt_language = lang
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            with patch.object(stt_mod, "client", return_value=c):
+                return await stt_mod.make_stt(spec, cfg).transcribe(tone(0.1), RATE)
+
+    assert asyncio.run(run("sarvam")) == "नोटपैड खोलो"
+    assert str(seen[0].url) == "https://api.sarvam.ai/speech-to-text"
+    assert seen[0].headers["api-subscription-key"] == "test-key"
+    body = seen[0].content
+    assert b"RIFF" in body and b"saaras:v4" in body and b"unknown" in body and b"transcribe" in body
+    asyncio.run(run("sarvam:saaras:v4/translate", "ta"))
+    assert b"translate" in seen[1].content and b"ta-IN" in seen[1].content
+    assert stt_mod.sarvam_language("pt-BR") == "pt-BR" and stt_mod.sarvam_language("auto") == "unknown"
+    monkeypatch.delenv("SARVAM_API_KEY")
+    assert stt_mod.missing_key(stt_mod.make_stt("sarvam", Config()))

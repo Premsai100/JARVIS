@@ -95,6 +95,10 @@ class BrainConfig:
     max_tokens: int = 600
     frames_per_turn: int = 1
     app_response_timeout_s: float = 1.5
+    # After the first reaction, keep waiting until the screen has been still this
+    # long (an app still opening or a page still loading), up to settle_max_s. 0: off.
+    settle_quiet_s: float = 0.0
+    settle_max_s: float = 3.0
     dry_run: bool = True
     verify_done: bool = True
     done_threshold: float = 0.5  # step_done below this: keep going, or report unverified
@@ -1617,6 +1621,13 @@ class Brain:
             changed = await self.ring.wait_change_after(
                 self._last_dispatch_t, self.cfg.app_response_timeout_s, client_t=self._last_dispatch_client_t
             )
+            if changed is not None and self.cfg.settle_quiet_s > 0:
+                deadline = self.clock.now() + self.cfg.settle_max_s
+                while self.clock.now() < deadline:
+                    nxt = await self.ring.wait_change_after(changed.t, self.cfg.settle_quiet_s)
+                    if nxt is None:
+                        break  # still for settle_quiet_s: the app is done reacting
+                    changed = nxt
             moved = self._moved_since_mutation(self._last_posted_client_t)
             if changed is None and not moved and self._last_mutating_cmd is not None:
                 cmd = self._last_mutating_cmd

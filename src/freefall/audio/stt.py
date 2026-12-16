@@ -8,6 +8,7 @@
   openai-compatible:<model> a local or self-hosted server; the key is optional
   deepseek:asr            DeepSeek /v1/tools/asr (one model, up to 120 s per request;
                           only when DeepSeek is the model, see cli.serve_notes)
+  sarvam[:<model>[/<mode>]] Sarvam AI /speech-to-text (default saaras:v4), Indian languages + English
   parakeet:v3, canary:180m-flash, whisper:small, whisper:turbo
                           a speech model on this computer, no key (audio/local_speech.py)
   fake:<text>             returns fixed text (tests)
@@ -361,6 +362,54 @@ class DeepSeekTranscription:
         return (resp.json().get("text") or "").strip()
 
 
+def sarvam_language(code: str) -> str:
+    """ISO 639-1 ("hi", "ta") -> Sarvam's BCP-47 ("hi-IN"); empty/auto -> "unknown" (detect)."""
+    code = (code or "").strip()
+    if not code or code.lower() == "auto":
+        return "unknown"
+    return code if "-" in code else f"{code.lower()}-IN"
+
+
+class SarvamTranscription:
+    """Sarvam AI /speech-to-text (saaras): 22 Indian languages + English, auto-detect.
+
+    Spec: sarvam[:<model>[/<mode>]], e.g. sarvam:saaras:v4 or sarvam:saaras:v4/translate
+    (mode: transcribe | translate | translit | codemix | verbatim)."""
+
+    MAX_SECONDS = 30.0  # the REST endpoint is for short clips; longer ones go to Sarvam's batch API
+
+    def __init__(self, model: str, api_key: str | None, base_url: str, language: str):
+        model, _, mode = (model or "saaras:v4").partition("/")
+        self.model, self.mode = model, mode or "transcribe"
+        self.name = f"sarvam:{model}" + (f"/{mode}" if mode else "")
+        self._key = api_key
+        self.base_url = base_url
+        self.language = sarvam_language(language)
+        self.last_ms = 0.0
+
+    @property
+    def key_missing(self) -> bool:
+        return not self._key
+
+    async def transcribe(self, pcm: bytes, rate: int) -> str:
+        if self.key_missing:
+            raise MissingSTTKey(self.name)
+        if (seconds := pcm_seconds(pcm, rate)) > self.MAX_SECONDS:
+            raise AudioTooLong("Sarvam", seconds, self.MAX_SECONDS)
+        t0 = time.perf_counter()
+        resp = await client(self.base_url).post(
+            f"{self.base_url}/speech-to-text",
+            headers={"api-subscription-key": self._key},
+            data={"model": self.model, "mode": self.mode, "language_code": self.language},
+            files={"file": ("audio.wav", pcm_to_wav(pcm, rate), "audio/wav")},
+            timeout=httpx.Timeout(30.0),
+        )
+        self.last_ms = (time.perf_counter() - t0) * 1000
+        if resp.status_code >= 400:
+            raise RuntimeError(f"STT HTTP {resp.status_code}: {_safe_error_text(resp.content, 200)}")
+        return (resp.json().get("transcript") or "").strip()
+
+
 class FakeSTT:
     def __init__(self, text: str = ""):
         self.text = text
@@ -394,6 +443,8 @@ def make_stt(spec: str, config: Config) -> STT:
         return OpenAITranscription(model, config.api_key(vendor), config.base_url(vendor), vendor, language)
     if vendor == "deepseek":
         return DeepSeekTranscription(config.api_key("deepseek"), config.base_url("deepseek"))
+    if vendor == "sarvam":
+        return SarvamTranscription(model, config.api_key("sarvam"), config.base_url("sarvam"), language)
     if is_local(spec):
         return LocalTranscription(spec, normalize_language(language))
     if vendor == "gemini":
