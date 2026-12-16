@@ -22,7 +22,8 @@ Extra args go straight to `freefall run`. Ctrl+C in the terminal quits.
 import ctypes, difflib, os, queue, re, signal, sqlite3, subprocess, sys, tempfile, threading, time, wave
 from collections import deque
 
-PY = r"C:\Users\nextr\.freefall\venv\Scripts\python.exe"
+# Freefall runs from the same Python environment as buddy (python.exe, also when buddy runs under pythonw)
+PY = os.path.join(os.path.dirname(sys.executable), "python.exe")
 
 # --------------------------------------------------------------------------- parsing
 
@@ -169,7 +170,7 @@ def clean_runs(days=7):
     """Delete Freefall run folders (screenshots and logs) older than `days`."""
     import shutil, tomllib
     try:
-        cfg = tomllib.loads(open(os.path.expanduser("~/.config/freefall/config.toml"), encoding="utf-8").read())
+        cfg = tomllib.loads(open(os.path.expanduser("~/.config/freefall/config.toml"), encoding="utf-8-sig").read())
     except (OSError, ValueError):
         cfg = {}
     runs = os.path.expanduser(cfg.get("runs_dir", "~/.freefall/runs"))

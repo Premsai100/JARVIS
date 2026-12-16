@@ -1,13 +1,11 @@
 # Start Freefall buddy when you sign in to Windows (a shortcut in your Startup folder).
-# Remove it again with remove-startup.ps1, or delete "Freefall buddy" from shell:startup.
-$startup = [Environment]::GetFolderPath('Startup')
-$link = Join-Path $startup 'Freefall buddy.lnk'
-$shell = New-Object -ComObject WScript.Shell
-$s = $shell.CreateShortcut($link)
-$s.TargetPath = 'C:\Users\nextr\.freefall\venv\Scripts\pythonw.exe'   # no console window
-$s.Arguments = '-I "C:\Users\nextr\.freefall\buddy.py" --live --quiet'
-$s.WorkingDirectory = 'C:\Users\nextr\.freefall'
-$s.Description = 'Freefall buddy: voice assistant orb (log: C:\Users\nextr\.freefall\buddy.log)'
+# Remove it with remove-startup.ps1, or delete "Freefall buddy" from shell:startup.
+$root = $PSScriptRoot   # the folder buddy was installed into (normally %USERPROFILE%\.freefall)
+$link = Join-Path ([Environment]::GetFolderPath('Startup')) 'Freefall buddy.lnk'
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+$s.TargetPath = Join-Path $root 'venv\Scripts\pythonw.exe'   # no console window
+$s.Arguments = '-I "' + (Join-Path $root 'buddy.py') + '" --live --quiet'
+$s.WorkingDirectory = $root
+$s.Description = 'Freefall buddy (log: ' + (Join-Path $root 'buddy.log') + ')'
 $s.Save()
-"Added: $link"
-"Arguments: $($s.Arguments)"
+"Added to startup: $link"
