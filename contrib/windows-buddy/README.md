@@ -9,38 +9,85 @@ Built on [Freefall](https://github.com/walidboulanouar/freefall) (MIT licence, s
 memory, per-app tips, and the orb companion (`buddy.py`). This is a modified build, not an
 official Freefall release.
 
-## What you need
+## What the keys are for
 
-- Windows 10 or 11, a microphone, speakers or headphones (headphones work best)
-- [Python 3.12 or 3.13](https://www.python.org/downloads/windows/), with "Add python.exe to PATH" ticked
-- An **Anthropic API key** (console.anthropic.com). Every step sends a screenshot to Claude, so this costs money per use.
-- A **Sarvam AI key** (dashboard.sarvam.ai) for speech in English and Indian languages,
-  **or** install with `-LocalSpeech` for free on-device English speech (a ~670 MB download)
+| Key | What it does | Without it |
+|---|---|---|
+| **Anthropic** (console.anthropic.com) | The brain: looks at the screen and decides what to do. Every step sends a screenshot, so it costs a little per use | **Required**, or another AI provider (path C) |
+| **Sarvam AI** (dashboard.sarvam.ai) | Hearing (English + Indian languages) and a natural voice | Optional: free on-device English hearing and the built-in Windows voice (path B) |
 
-## Install
+Everyone needs: Windows 10 or 11, a microphone, speakers or headphones (headphones work best), and
+[Python 3.12 or 3.13](https://www.python.org/downloads/windows/) with **"Add python.exe to PATH"** ticked.
 
-1. Unzip this folder anywhere.
-2. Open PowerShell in it and run:
+## Path A: you have both keys (full experience)
+
+1. Install Python (above).
+2. Unzip this folder, open PowerShell in it, and run:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\install.ps1
    ```
-   Options: `-LocalSpeech` (no Sarvam key needed), `-Startup` (start buddy at sign-in).
-3. Set your keys once, then **open a new PowerShell window**:
+3. Save your keys, then **close PowerShell and open a new window**:
    ```powershell
    [Environment]::SetEnvironmentVariable('ANTHROPIC_API_KEY', 'your-anthropic-key', 'User')
    [Environment]::SetEnvironmentVariable('SARVAM_API_KEY', 'your-sarvam-key', 'User')
    ```
-   Or keep them in Windows Credential Manager instead:
-   `cmdkey /generic:freefall/ANTHROPIC_API_KEY /user:freefall /pass:your-key` (same for `SARVAM_API_KEY`).
+   (Or keep them in Windows Credential Manager:
+   `cmdkey /generic:freefall/ANTHROPIC_API_KEY /user:freefall /pass:your-key`, same for `SARVAM_API_KEY`.)
+4. **Try it safely first (dry run: listens and talks, clicks nothing):**
+   ```powershell
+   & "$env:USERPROFILE\.freefall\venv\Scripts\python.exe" "$env:USERPROFILE\.freefall\buddy.py"
+   ```
+   Say *"Jarvis, how are you?"*, then *"Jarvis, open Notepad"*. You should hear a reply and see the orb.
+5. **Go live** when you're happy (it still asks before risky steps):
+   ```powershell
+   & "$env:USERPROFILE\.freefall\venv\Scripts\python.exe" "$env:USERPROFILE\.freefall\buddy.py" --live
+   ```
+6. Optional: start it at sign-in (see *Start with Windows* below). Add `--quiet` for a tidy terminal.
 
-## Run
+You get hearing in English and Indian languages, Sarvam's natural voice, and replies in the language you spoke.
 
-```powershell
-& "$env:USERPROFILE\.freefall\venv\Scripts\python.exe" "$env:USERPROFILE\.freefall\buddy.py"          # dry run: talks and plans, clicks nothing
-& "$env:USERPROFILE\.freefall\venv\Scripts\python.exe" "$env:USERPROFILE\.freefall\buddy.py" --live   # acts for real, asks before risky steps
-```
+## Path B: Anthropic key, no Sarvam
 
-Start with the dry run. Add `--quiet` for a tidy terminal.
+Same as Path A, with two changes:
+
+- Step 2: install with on-device speech (a one-time ~670 MB download, then works offline):
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\install.ps1 -LocalSpeech
+  ```
+- Step 3: set only `ANTHROPIC_API_KEY`.
+
+Differences: hearing is **English only**, replies use the **Windows voice** (more robotic), and it
+uses more CPU, so older laptops may feel slower.
+
+## Path C: no Anthropic key
+
+You still need an AI that can read screenshots. Options:
+
+1. **Get an Anthropic key (recommended, the tested setup).** Sign up at console.anthropic.com and
+   add a small credit. Buddy uses Claude Haiku, the cheapest model, so a few dollars lasts a long time.
+   Then follow Path A or B.
+2. **Use a key you already have:** OpenAI, Google Gemini (has a free tier) or OpenRouter. Install
+   as in Path A or B, then edit `%USERPROFILE%\.config\freefall\config.toml`:
+   - change the `provider` line, e.g. `provider = "gemini:gemini-3.1-flash-lite"`
+   - delete the `escalate = "anthropic:..."` line (it needs an Anthropic key)
+   - set that provider's key as an environment variable (Credential Manager only works for the
+     Anthropic and Sarvam keys):
+     ```powershell
+     [Environment]::SetEnvironmentVariable('GEMINI_API_KEY', 'your-gemini-key', 'User')   # or OPENAI_API_KEY / OPENROUTER_API_KEY
+     ```
+3. **Fully free and offline (Ollama):** a vision model running on your own PC. Needs a powerful
+   computer, and is much slower and less accurate.
+
+Options 2 and 3 are supported by Freefall but untested with buddy, whose personality and speed
+were tuned on Claude. Expect rougher results.
+
+## First-day tips
+
+- Say **"Jarvis"** first. Follow-ups within 15 seconds don't need it.
+- **"Stop"** or **Esc twice** halts everything. When it asks *"Should I…?"*, answer **yes** or **no**.
+- Use **headphones**. With loud speakers it can hear itself.
+- Keep passwords and private documents **off screen** while it runs: screenshots go to the AI provider.
+- Don't use `--no-confirm` until you trust it.
 
 ## How to talk to it
 
