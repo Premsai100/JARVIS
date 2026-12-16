@@ -182,6 +182,11 @@ def clean_runs(days=7):
     return n
 
 
+def slept(last, now, every=2.0):
+    """A 2 s sleep that took over 20 s: the computer was asleep in between."""
+    return now - last > every + 18
+
+
 def single_instance():
     """False when another buddy is already running (two would act twice)."""
     ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\FreefallBuddy")
@@ -283,6 +288,18 @@ def selftest():
     c = chunks("The sidebar headings are Pinned, claude-cert and koru. Current projects include Content Observability review, koru, knowing SD, Header v2 CSS variables and more. The most active one is Freefall. Ask me about any of them.")
     assert len(c[0]) <= 90 and len(c) >= 2 and " ".join(c) == "The sidebar headings are Pinned, claude-cert and koru. Current projects include Content Observability review, koru, knowing SD, Header v2 CSS variables and more. The most active one is Freefall. Ask me about any of them."
     assert len(chunks("a. " * 200)) > 3 and chunks("Just one.") == ["Just one."]
+    if WAKE:
+        r.busy = r.asking = False; r.held = ""; r.awake_until = 0.0; r.ptt_t = 0.0
+        fake_voice.last_end, fake_voice.speaking = 0.0, False
+        assert not r.visible()  # just started or just woke: hidden
+        r.awake_until = time.monotonic() + 5
+        assert r.visible()  # talking with it
+        r.awake_until = 0.0; r.busy = True
+        assert r.visible()  # working
+        r.busy = False; r.muted = True; r.awake_until = time.monotonic() + 5
+        assert not r.visible()  # paused from the tray
+        r.muted = False; r.awake_until = 0.0
+    assert slept(100.0, 160.0) and not slept(100.0, 102.5) and not slept(100.0, 110.0)
     assert strip_wake("Hey Jarvis, open Chrome.") == "open Chrome"
     assert strip_wake("So how are you, buddy?") == "So how are you"
     assert strip_wake("Jarvis?") == "" and strip_wake("open chrome") is None
@@ -492,6 +509,22 @@ class Runner:
         self.held, self.hold_gen, self.hold_lock = "", 0, threading.Lock()
         self.awake_until, self.utt_start = 0.0, None
         threading.Thread(target=self._loop, daemon=True).start()
+        if not self.once:
+            threading.Thread(target=self._watch_sleep, daemon=True).start()
+
+    def _watch_sleep(self, every=2.0):
+        """Lid closed, lid opened: the clock jumped while this thread was frozen. The microphone stream
+        Freefall held may be dead after sleep, so restart it with a fresh one."""
+        last = time.time()
+        while not self.stopped:
+            time.sleep(every)
+            now = time.time()
+            if slept(last, now, every):
+                print(f"[buddy] woke after {now - last:.0f} s asleep; restarting the microphone")
+                self.waking, self.busy, self.asking = True, False, False
+                self.awake_until, self.voice.last_end = 0.0, 0.0  # the orb stays hidden until "Jarvis"
+                self.send("quit")  # the loop below starts Freefall again, fresh capture and microphone
+            last = now
 
     def send(self, line):
         try:
@@ -550,6 +583,15 @@ class Runner:
             self.awake_until = time.monotonic() + FOLLOW_S
             return False
         return True
+
+    def visible(self):
+        """The orb is on screen only while you are talking with it: after "Jarvis", while it works,
+        speaks or asks, and until the follow-up window runs out. Never just because it started or woke."""
+        if self.muted:
+            return False
+        if not WAKE:
+            return True
+        return bool(self.busy or self.asking or self.held or self.awake_left() > 0)
 
     def awake_left(self):
         """Seconds left in which no wake word is needed (for the orb's ring)."""
@@ -647,7 +689,11 @@ class Runner:
             if fails >= 3:
                 self.emit(("error", "Freefall keeps failing to start; see the terminal"))
                 return
-            self.emit(("caption", "Restarting…"))
+            if getattr(self, "waking", False):  # back from sleep: stay hidden and quiet until "Jarvis"
+                self.waking, fails = False, 0
+                self.awake_until, self.voice.last_end = 0.0, 0.0
+            else:
+                self.emit(("caption", "Restarting…"))
 
 
 # --------------------------------------------------------------------------- the orb
@@ -689,6 +735,7 @@ def main():
             self.pos, self.target, self.ripple_at = QPointF(QCursor.pos()), None, None
             self.trail, self.ripples, self.level = deque(maxlen=28), [], 0.0
             self.flash, self.t0 = (None, 0.0), time.monotonic()
+            self.shown = 0.0  # 0 hidden .. 1 visible: the orb comes up only once you say "Jarvis"
             self._mic()
             QTimer(self, timeout=self.tick, interval=16).start()
 
@@ -775,6 +822,8 @@ def main():
                 self.ripple_at = None
             self.ripples = [r for r in self.ripples if time.monotonic() - r[1] < 0.9]
             self.level *= 0.92
+            want = 1.0 if runner.visible() else 0.0
+            self.shown += (want - self.shown) * (0.18 if want else 0.06)  # quick in, slow fade out
             if ctypes.windll.user32.GetAsyncKeyState(0xA3) & 0x8000:  # Right Ctrl: push to talk
                 if time.monotonic() - runner.ptt_t > 0.3:
                     voice.stop()  # pressing it also cuts buddy off
@@ -790,7 +839,10 @@ def main():
             return QColor(124, 92, 255), QColor(0, 225, 255)
 
         def paintEvent(self, _):
+            if self.shown < 0.02:
+                return  # asleep: nothing on screen until "Jarvis"
             p = QPainter(self)
+            p.setOpacity(self.shown)
             p.setRenderHint(QPainter.Antialiasing)
             t = time.monotonic() - self.t0
             main_c, accent = self.palette()
@@ -874,7 +926,7 @@ def main():
                 fade = min(1.0, (9 - age) / 1.5)
                 box = QRectF(x, y, w, h)
                 path = QPainterPath(); path.addRoundedRect(box, 14, 14)
-                p.setOpacity(fade)
+                p.setOpacity(fade * self.shown)
                 p.fillPath(path, QColor(14, 12, 26, 225))
                 edge = QConicalGradient(box.center(), t * 120)
                 edge.setColorAt(0, accent); edge.setColorAt(0.5, main_c); edge.setColorAt(1, accent)
@@ -885,7 +937,7 @@ def main():
                     p.drawText(QPointF(x + 14, ty + 10), tag); ty += 16
                 p.setFont(font); p.setPen(QColor(245, 245, 255))
                 p.drawText(QRectF(x + 14, ty, w - 28, h - (ty - y) - 8), Qt.TextWordWrap, text)
-                p.setOpacity(1)
+                p.setOpacity(self.shown)
             p.end()
 
     voice = Voice(events.put)
