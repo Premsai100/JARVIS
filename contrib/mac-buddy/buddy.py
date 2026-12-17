@@ -80,13 +80,28 @@ def words(text):
 
 STOP = {"stop", "wait", "pause", "cancel", "enough", "hold", "ruko", "ruk", "bas", "thehro", "roko",
         "रुको", "रुक", "बस", "ठहरो", "रोको", "निकलो"}
-FILLER = {"um", "uh", "hmm", "ah", "so", "and"}
+FILLER = {"um", "uh", "hmm", "ah", "so", "and", "mm", "hm", "erm", "uhm"}
 YES = {"yes", "yeah", "yep", "yup", "sure", "ok", "okay", "go", "do", "haan", "han", "ha", "ji", "हाँ", "हां", "हा", "जी", "ठीक"}
 NO = {"no", "nope", "don't", "dont", "cancel", "stop", "nahi", "nahin", "mat", "नहीं", "नही", "मत"}
 
 
 DANGLING = {"for", "to", "and", "or", "but", "the", "a", "an", "of", "with", "about", "my", "in", "on", "at",
-            "that", "so", "like", "um", "uh", "hmm", "then", "because", "is", "are", "से", "और", "के", "की", "का", "को", "में"}
+            "that", "so", "like", "um", "uh", "hmm", "then", "because", "is", "are", "से", "और", "के", "की", "का", "को", "में",
+            "just", "basically", "actually", "also", "maybe", "want", "need", "erm", "uhm", "matlab", "toh", "ante", "aur",
+            "मतलब", "तो", "यानी", "अंटे", "అంటే", "అయితే", "ఇంకా", "మరి", "కానీ"}
+# Said while it works, so it isn't silent: varied, in your language. THINK: when an answer takes a moment.
+ACKS = {"en-IN": ["On it.", "Sure, one sec.", "Okay, doing it.", "Got it.", "Alright."],
+        "hi-IN": ["ठीक है।", "एक सेकंड।", "हाँ, करता हूँ।"], "te-IN": ["సరే.", "ఒక్క నిమిషం.", "అలాగే, చేస్తాను."]}
+THINK = {"en-IN": ["Hmm, let me see.", "One moment.", "Let me check."],
+         "hi-IN": ["एक सेकंड, देखता हूँ।"], "te-IN": ["ఒక్క నిమిషం, చూస్తున్నాను."]}
+THINK_S = 2.5  # a question with no answer yet after this long gets a "let me see"
+NUDGE_S = 1.8  # mid-sentence pause this long: a soft "mm-hm" so you know it's still listening
+
+
+def ack(text, table=None):
+    import random
+    lang = tts_language(text)
+    return random.choice((table or ACKS).get(lang) or [ACK.get(lang, "On it.")])
 ACK = {"hi-IN": "ठीक है।", "te-IN": "సరే.", "ta-IN": "சரி.", "kn-IN": "ಸರಿ.", "ml-IN": "ശരി.", "bn-IN": "ঠিক আছে।",
        "mr-IN": "ठीक आहे.", "gu-IN": "ઠીક છે.", "pa-IN": "ਠੀਕ ਹੈ.", "od-IN": "ଠିକ ଅଛି."}
 HOLD_S = 4.0  # how long to wait for the rest of a sentence that stopped mid-way
@@ -344,6 +359,8 @@ def selftest():
     assert yes_no("No, don't.") is False and yes_no("nahi") is False
     assert yes_no("open the notepad and type hello") is None
     assert unfinished("So, um, type email asking permission for.") and not unfinished("open notepad")
+    assert unfinished("can you just") and unfinished("ఆ file open చేసి అంటే") and unfinished("मुझे बताओ मतलब")
+    assert ack("open notepad") in ACKS["en-IN"] and ack("నోట్‌ప్యాడ్ తెరువు") in ACKS["te-IN"] and is_noise("Mm-hm.")
     sent = []
     fake_voice = type("V", (), {"echo": lambda s, t: False, "stop": lambda s: None, "say": lambda s, t: None})()
     r = Runner.__new__(Runner)
@@ -365,7 +382,7 @@ def selftest():
     r.chain = 0  # (the follow-up limit is tested on its own below)
     r.heard("so, um, open the")
     r._release(r.hold_gen)
-    assert sent[-1] == "task so, um, open the" and not r.held
+    assert sent[-1] == "task so, open the" and not r.held  # "um" cleaned out
     assert is_question("So how are you") and is_question("which project is exciting to you?")
     assert not is_question("can you open chrome?") and not is_question("open notepad")
     c = chunks("The sidebar headings are Pinned, claude-cert and koru. Current projects include Content Observability review, koru, knowing SD, Header v2 CSS variables and more. The most active one is Freefall. Ask me about any of them.")
@@ -764,6 +781,7 @@ class Runner:
             return
         text = strip_wake(text) or text
         text = re.sub(r"(?i)\b(\w+)(?:[\s,]+\1\b)+", r"\1", text)  # "open open Outlook" -> "open Outlook"
+        text = re.sub(r"(?i)(?:^|(?<=\s))(?:um+|uh+|hmm+|erm|uhm)\b[,.]?\s*", "", text).strip() or text  # "um, open" -> "open"
         with self.hold_lock:
             if self.held:  # the rest of a paused sentence
                 text, self.held = f"{self.held.rstrip(' .,!?')} {text}", ""
@@ -771,8 +789,10 @@ class Runner:
                 self.hold_gen += 1
                 self.held, gen = text, self.hold_gen
                 self.voice.stop()
+                self.emit(("listening", None))
                 self.emit(("caption", text + " …"))
                 threading.Timer(HOLD_S, self._release, (gen,)).start()
+                threading.Timer(NUDGE_S, self._nudge, (gen,)).start()
                 return
         self._act(text)
 
@@ -838,6 +858,16 @@ class Runner:
             return FOLLOW_S
         return max(0.0, max(self.awake_until, self.voice.last_end + FOLLOW_S) - time.monotonic())
 
+    def _nudge(self, gen):
+        """Still paused mid-sentence: a soft "mm-hm" (not if you've started talking again)."""
+        if gen == self.hold_gen and self.held and not getattr(self, "utt_start", None):
+            self.voice.say("Mm-hm.")
+
+    def _think(self, n):
+        """A question still unanswered after THINK_S: say "let me see" instead of sitting silent."""
+        if n == getattr(self, "asked_n", 0) and self.busy and not getattr(self.voice, "speaking", False):
+            self.voice.say(ack(self.last_q, THINK))
+
     def _release(self, gen):
         with self.hold_lock:
             if gen != self.hold_gen or not self.held:
@@ -884,7 +914,10 @@ class Runner:
             return
         self.emit(("heard", text))
         if not is_question(text):  # questions get their answer, not "On it." first
-            self.voice.say(ACK.get(tts_language(text), "On it."))
+            self.voice.say(ack(text))
+        else:
+            self.asked_n, self.last_q = getattr(self, "asked_n", 0) + 1, text
+            threading.Timer(THINK_S, self._think, (self.asked_n,)).start()
         if getattr(self, "context", "") and time.monotonic() < self.context_until:
             text = f"{text} ({self.context})"  # "yes, join it" after "your meeting starts in 5 minutes"
             self.context = ""
@@ -986,7 +1019,7 @@ class Runner:
             return True
         if (m := T.RUN.match(t)) and (name := T.find(m["name"], routines)):
             self.emit(("heard", text))
-            self.voice.say(ACK.get(tts_language(text), "On it."))
+            self.voice.say(ack(text))
             self.send("task " + T.describe(name, routines[name]["steps"]))
             return True
         return False
@@ -1021,6 +1054,10 @@ class Runner:
                 kind, val = ev
                 if kind == "speaking":
                     self.utt_start = self.utt_start or time.monotonic()
+                    with self.hold_lock:
+                        if self.held:  # the rest of a paused sentence is coming: restart the wait
+                            self.hold_gen += 1
+                            threading.Timer(HOLD_S, self._release, (self.hold_gen,)).start()
                     continue
                 if kind == "heard":
                     try:
