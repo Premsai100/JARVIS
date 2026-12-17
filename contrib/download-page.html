@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis buddy download</title>
+<meta name="claude:search" content="Download page for Jarvis buddy, a voice assistant that sees the screen and clicks and types for you. Visitors pick Windows or macOS, download the package, and follow copyable setup commands. Dark page with a glowing orb, step-by-step install guide, voice command list, safety notes and troubleshooting.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#060912;--bg2:#0b1020;--card:#10172b;--line:#1d2742;--ink:#e8edf8;--dim:#9aa6c2;--cy:#4fd8ff;--bl:#2f6bff;--hot:#ff7a59;--ok:#5be3a6}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,Inter,system-ui,sans-serif;line-height:1.08;margin:0}
+h1{font-size:clamp(36px,5.4vw,60px);font-weight:800;letter-spacing:-.02em}
+h2{font-size:clamp(28px,3.4vw,42px);font-weight:700;letter-spacing:-.015em}
+h3{font-size:19px;font-weight:700}
+a{color:var(--cy)}
+p{margin:0}
+code,pre{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace}
+.wrap{max-width:1200px;margin:0 auto;padding-inline:max(5vw,16px)}
+.band{padding-block:clamp(48px,7vw,104px)}
+.dim{color:var(--dim)}
+/* nav */
+nav{position:sticky;top:0;z-index:9;background:rgba(6,9,18,.78);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:22px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;font:700 18px Sora,sans-serif;color:var(--ink);text-decoration:none;flex:none}
+.dot{width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#d9f7ff,var(--cy) 35%,var(--bl) 75%);box-shadow:0 0 18px var(--cy)}
+.links{display:flex;gap:20px;overflow-x:auto;margin-left:auto;scrollbar-width:none}
+.links a{color:var(--dim);text-decoration:none;font-size:15px;white-space:nowrap;padding:8px 0}
+.links a:hover{color:var(--ink)}
+/* hero */
+.hero{position:relative;background:radial-gradient(1200px 600px at 78% 40%,rgba(47,107,255,.22),transparent 60%),radial-gradient(700px 400px at 85% 55%,rgba(79,216,255,.16),transparent 60%),var(--bg)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(24px,4vw,64px);align-items:center;padding-block:clamp(40px,7vw,96px)}
+.hero p.lead{font-size:clamp(17px,1.6vw,20px);color:var(--dim);margin:22px 0 30px;max-width:34em}
+.dl{display:flex;flex-wrap:wrap;gap:14px}
+.btn{display:inline-flex;align-items:center;gap:12px;min-height:56px;padding:12px 22px;border-radius:14px;font:600 16px Inter,sans-serif;text-decoration:none;border:1px solid var(--line);color:var(--ink);background:var(--card);cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-2px);border-color:#34457a}
+.btn:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--cy);outline-offset:3px}
+.btn.main{background:linear-gradient(135deg,var(--cy),var(--bl));color:#04122a;border:0;box-shadow:0 10px 40px -10px rgba(79,216,255,.7)}
+.btn small{display:block;font-weight:500;font-size:13px;opacity:.75}
+.btn svg{width:24px;height:24px;flex:none}
+.tag{font:600 12px Inter,sans-serif;padding:3px 8px;border-radius:99px;background:rgba(255,122,89,.15);color:var(--hot);margin-left:4px}
+.meta{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:22px;color:var(--dim);font-size:14px}
+.meta span::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ok);margin-right:8px;vertical-align:middle}
+/* orb scene */
+.scene{position:relative;aspect-ratio:1/1;max-height:560px;display:grid;place-items:center}
+.orb{position:relative;width:min(56%,300px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 34% 28%,#effcff 0,#9eeeff 12%,var(--cy) 30%,var(--bl) 62%,#0d1d66 100%);box-shadow:0 0 60px 10px rgba(79,216,255,.45),0 0 160px 40px rgba(47,107,255,.35),inset -20px -30px 60px rgba(4,10,40,.6)}
+.orb::after{content:"";position:absolute;inset:8% 22% 62% 18%;border-radius:50%;background:radial-gradient(ellipse,rgba(255,255,255,.75),transparent 70%)}
+.ring{position:absolute;width:min(56%,300px);aspect-ratio:1;border-radius:50%;border:2px solid rgba(79,216,255,.5);animation:ripple 3.2s ease-out infinite}
+.ring:nth-child(2){animation-delay:1.06s}.ring:nth-child(3){animation-delay:2.13s}
+@keyframes ripple{from{transform:scale(1);opacity:.8}to{transform:scale(1.9);opacity:0}}
+.orb{animation:breathe 4s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(1.04)}}
+.bub{position:absolute;max-width:62%;padding:12px 16px;border-radius:16px;font-size:15px;line-height:1.4;background:rgba(16,23,43,.92);border:1px solid var(--line);box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.bub b{display:block;font-size:12px;font-weight:600;color:var(--dim);margin-bottom:2px}
+.bub.you{top:6%;left:0;border-bottom-left-radius:4px}
+.bub.jv{bottom:10%;right:0;border-bottom-right-radius:4px;border-color:rgba(79,216,255,.45)}
+.bub.jv b{color:var(--cy)}
+.bub.mid{top:44%;left:-2%;font-size:14px;color:var(--dim)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+/* sections */
+.need{background:var(--bg2);border-block:1px solid var(--line)}
+.grid3{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:32px}
+@media(max-width:1000px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.grid3{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px}
+.card p{color:var(--dim);margin-top:8px;font-size:15px}
+.card .k{font:800 28px Sora,sans-serif;color:var(--cy);display:block;margin-bottom:6px}
+.card.opt .k{color:var(--dim)}
+/* setup */
+.picker{display:flex;flex-wrap:wrap;gap:12px;margin:28px 0 8px;align-items:center}
+.seg{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px}
+.seg button{min-height:44px;padding:8px 18px;border:0;border-radius:10px;background:none;color:var(--dim);font:600 15px Inter,sans-serif;cursor:pointer}
+.seg button[aria-pressed=true]{background:linear-gradient(135deg,var(--cy),var(--bl));color:#04122a}
+.steps{list-style:none;margin:24px 0 0;padding:0;display:grid;gap:14px;counter-reset:s}
+.steps li{counter-increment:s;display:grid;grid-template-columns:44px minmax(0,1fr);gap:16px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}
+.steps li::before{content:counter(s);width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font:700 18px Sora,sans-serif;color:var(--cy);border:2px solid rgba(79,216,255,.45);background:rgba(79,216,255,.07)}
+.steps p{color:var(--dim);margin-top:6px}
+.steps p strong{color:var(--ink)}
+.code{position:relative;margin-top:12px;background:#050810;border:1px solid var(--line);border-radius:12px}
+.code pre{margin:0;padding:14px 16px;padding-right:92px;font-size:14px;line-height:1.6;color:#cfe8ff;white-space:pre;overflow-x:auto}
+.copy{position:absolute;top:8px;right:8px;min-height:36px;padding:6px 12px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 13px Inter,sans-serif;cursor:pointer}
+.copy.done{color:var(--ok);border-color:rgba(91,227,166,.5)}
+.note{margin-top:10px;font-size:14px;color:var(--dim);border-left:3px solid var(--hot);padding-left:12px}
+/* say */
+.say{background:var(--bg2);border-block:1px solid var(--line)}
+.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px;margin-top:32px}
+.group h3{margin-bottom:6px}
+.group>p{color:var(--dim);font-size:15px;margin-bottom:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:8px 13px;border-radius:99px;background:rgba(79,216,255,.08);border:1px solid rgba(79,216,255,.22);font-size:14px;color:#cfefff}
+/* safety */
+.safe{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:32px}
+.safe .card h3{display:flex;align-items:center;gap:10px}
+kbd{font:600 13px "JetBrains Mono",monospace;padding:3px 8px;border-radius:7px;border:1px solid #34457a;border-bottom-width:3px;background:#0a1124;color:var(--ink)}
+details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:0 20px;margin-top:12px}
+summary{cursor:pointer;min-height:56px;display:flex;align-items:center;font:600 17px Inter,sans-serif;list-style:none}
+summary::after{content:"+";margin-left:auto;font-size:22px;color:var(--cy)}
+details[open] summary::after{content:"–"}
+details>div{padding-bottom:18px;color:var(--dim)}
+details li{margin:6px 0}
+details strong{color:var(--ink)}
+footer{border-top:1px solid var(--line);padding-block:36px;color:var(--dim);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between}
+.sec-head p{color:var(--dim);margin-top:12px;max-width:44em;font-size:17px}
+@media(max-width:860px){.hero .wrap{grid-template-columns:minmax(0,1fr)}.scene{max-width:460px;width:100%;margin:0 auto}}
+@media(max-width:600px){.links{display:none}.bub{font-size:13px;padding:9px 12px}.btn{width:100%}}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="brand" href="#top"><span class="dot"></span>Jarvis buddy</a>
+  <div class="links"><a href="#download">Download</a><a href="#setup">Setup</a><a href="#say">What to say</a><a href="#safety">Safety</a><a href="#help">Help</a></div>
+</div></nav>
+
+<header class="hero" id="top"><div class="wrap">
+  <div id="download">
+    <h1>Say “Jarvis”. Your computer listens, sees and does it.</h1>
+    <p class="lead">A voice assistant that looks at your screen, clicks and types for you, answers questions about what you’re looking at, works with your files and the web, and learns routines by watching you once. Speaks English and Indian languages.</p>
+    <div class="dl">
+      <a class="btn main" id="dl-win" href="data:application/zip;base64,__WIN__" download="freefall-buddy-windows.zip">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.1 10.4 4v7.3H3zM11.4 3.9 21 2.5v8.8h-9.6zM3 12.3h7.4v7.3L3 18.5zM11.4 12.3H21v9.2l-9.6-1.4z"/></svg>
+        <span>Download for Windows<small>Windows 10 or 11 · __WIN__KB KB</small></span>
+      </a>
+      <a class="btn" id="dl-mac" href="data:application/zip;base64,__MAC__" download="freefall-buddy-mac.zip">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.8-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.1 2.6 1.3-.1 1.7-.8 3.3-.8 1.5 0 1.9.8 3.3.8 1.4 0 2.2-1.3 3-2.5.9-1.4 1.3-2.7 1.4-2.8-.1 0-2.6-1-2.3-4.2zM13.9 4.9c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.5z"/></svg>
+        <span>Download for macOS <span class="tag">early</span><small>macOS 13 or newer · __MAC__KB KB</small></span>
+      </a>
+    </div>
+    <div class="meta"><span>Free and open source (MIT)</span><span>Your keys stay on your computer</span><span>Asks before risky clicks</span></div>
+  </div>
+  <div class="scene" aria-label="The Jarvis orb answering a request">
+    <div class="ring"></div><div class="ring"></div><div class="ring"></div>
+    <div class="orb"></div>
+    <div class="bub you"><b>You</b>Jarvis, open Teams and go to Sai’s chat</div>
+    <div class="bub mid">…clicking Chat, searching “Sai”</div>
+    <div class="bub jv"><b>Jarvis</b>You’re in Sai’s chat. Want me to read the last message?</div>
+  </div>
+</div></header>
+
+<section class="need band" id="need"><div class="wrap">
+  <div class="sec-head"><h2>Before you start</h2><p>Ten minutes, one terminal and these four things. Headphones work best: Jarvis won’t mistake its own voice for yours.</p></div>
+  <div class="grid3">
+    <div class="card"><span class="k">Python 3.12</span><h3>Or 3.13</h3><p>From <a href="https://www.python.org/downloads/">python.org</a>. On Windows tick <strong>“Add python.exe to PATH”</strong>. On a Mac, <code>brew install python@3.12</code> also works.</p></div>
+    <div class="card"><span class="k">Anthropic key</span><h3>The brain, required</h3><p>From <a href="https://console.anthropic.com">console.anthropic.com</a>. Add a few dollars of credit: everyday use runs on Claude Haiku, the cheapest model.</p></div>
+    <div class="card opt"><span class="k">Sarvam key</span><h3>Voice, optional</h3><p>From <a href="https://dashboard.sarvam.ai">dashboard.sarvam.ai</a>, for hearing and speaking Indian languages with a natural voice. Without it: English only, on-device.</p></div>
+    <div class="card opt"><span class="k">Mic + speakers</span><h3>Any will do</h3><p>Laptop built-ins work. Headphones stop echo and let you talk over Jarvis to interrupt it.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="setup"><div class="wrap">
+  <div class="sec-head"><h2>Set it up</h2><p>Pick your computer and which keys you have. Every command has a Copy button: paste it into PowerShell (Windows) or Terminal (Mac) and press Enter.</p></div>
+  <div class="picker">
+    <div class="seg" role="group" aria-label="Computer"><button id="os-win" aria-pressed="true">Windows</button><button id="os-mac" aria-pressed="false">macOS</button></div>
+    <div class="seg" role="group" aria-label="Keys"><button id="p-a" aria-pressed="true">Both keys</button><button id="p-b" aria-pressed="false">Anthropic only</button></div>
+  </div>
+  <ol class="steps" id="steps"></ol>
+</div></section>
+
+<section class="say band" id="say"><div class="wrap">
+  <div class="sec-head"><h2>Just talk to it</h2><p>Start with “Jarvis”. After it replies you have 15 seconds to follow up without the wake word. Say “stop” any time.</p></div>
+  <div class="groups" id="groups"></div>
+</div></section>
+
+<section class="band" id="safety"><div class="wrap">
+  <div class="sec-head"><h2>You stay in control</h2><p>It moves your real mouse and keyboard, so it’s built to be stopped, to ask and to look away.</p></div>
+  <div class="safe">
+    <div class="card"><h3><kbd>Esc</kbd><kbd>Esc</kbd></h3><p>Press Esc twice to stop everything instantly. Touching the mouse or keyboard also pauses it.</p></div>
+    <div class="card"><h3>It asks first</h3><p>Before typing into an unknown field, pressing Enter, sending, or creating and changing files, it asks out loud. Say yes or no.</p></div>
+    <div class="card"><h3>Dry run first</h3><p>Without <code>--live</code> it listens and talks but clicks nothing. Try it that way on day one.</p></div>
+    <div class="card"><h3>Private mode</h3><p>“Jarvis, go private” and nothing leaves your computer. It also goes private by itself on sign-in, banking and OTP pages.</p></div>
+    <div class="card"><h3>Know the cost</h3><p>Screenshots go to Anthropic, which charges per use. “Jarvis, how much have I spent today?” tells you; a daily limit stops it.</p></div>
+    <div class="card"><h3>Keys stay local</h3><p>Your keys live in your own Windows settings or Mac Keychain. Never paste them into a chat or show them on a screen share.</p></div>
+  </div>
+</div></section>
+
+<section class="band need" id="help"><div class="wrap">
+  <div class="sec-head"><h2>Help</h2></div>
+  <details><summary>Nothing happens when I talk</summary><div><ul>
+    <li>Keys are read when the terminal starts: <strong>close it and open a new one</strong> after saving them.</li>
+    <li>Say “Jarvis” clearly, then pause a beat. Check the terminal: every sentence it hears is printed.</li>
+    <li>Run the health check: <code id="doc-cmd"></code></li>
+    <li>Mac: Terminal needs Microphone, Screen Recording, Accessibility and Input Monitoring, then a full quit (Cmd+Q).</li>
+  </ul></div></details>
+  <details><summary>It says “done” but nothing happened</summary><div>You’re in the dry run. Start it again with <code>--live</code> at the end.</div></details>
+  <details><summary>“buddy is already running”</summary><div>One copy already sits in the tray (Windows) or menu bar (Mac). Quit it there first.</div></details>
+  <details><summary>It doesn’t recognise me after “learn my voice”</summary><div>Say “Jarvis, forget my voice”, then enrol again with three full sentences, each after Jarvis stops talking. If it’s still too strict, set <code>BUDDY_VOICE_MATCH</code> to 0.35 before starting it.</div></details>
+  <details><summary>No Anthropic key? Use another AI</summary><div>Gemini (free tier), OpenAI or OpenRouter work too. Edit <code>config.toml</code> in <code>~/.config/freefall</code>: change the <code>provider</code> line (for example <code>provider = "gemini:gemini-3.1-flash-lite"</code>), delete the <code>escalate</code> line and set that provider’s key as an environment variable. The README in the zip has the details.</div></details>
+  <details><summary>Uninstall</summary><div><ul>
+    <li>Quit buddy from the tray or menu bar, and remove the startup entry if you added one (<code>remove-startup</code> script in <code>~/.freefall</code>).</li>
+    <li>Delete the folders <code>~/.freefall</code> and <code>~/.config/freefall</code> (on Windows, <code>%USERPROFILE%\.freefall</code> and <code>%USERPROFILE%\.config\freefall</code>).</li>
+    <li>Remove the keys from Windows environment variables or the Mac Keychain.</li>
+  </ul></div></details>
+</div></section>
+
+<footer><div class="wrap">
+  <span>Built on <a href="https://github.com/walidboulanouar/freefall">Freefall</a> (MIT licence). This is a modified build, not an official Freefall release.</span>
+  <span>The macOS package is an early build: send the terminal output if anything misbehaves.</span>
+</div></footer>
+
+<script>
+{
+const W = {
+  unzip: {win: 'Expand-Archive "$HOME\\Downloads\\freefall-buddy-windows.zip" "$HOME\\Downloads" -Force\ncd "$HOME\\Downloads\\freefall-buddy-windows"',
+          mac: 'cd ~/Downloads && { [ -d freefall-buddy-mac ] || unzip -o freefall-buddy-mac.zip; } && cd freefall-buddy-mac'},
+  install: {win: {a: 'powershell -ExecutionPolicy Bypass -File .\\install.ps1', b: 'powershell -ExecutionPolicy Bypass -File .\\install.ps1 -LocalSpeech'},
+            mac: {a: 'bash install.sh', b: 'bash install.sh --local-speech'}},
+  keys: {win: {a: "[Environment]::SetEnvironmentVariable('ANTHROPIC_API_KEY', 'paste-your-anthropic-key', 'User')\n[Environment]::SetEnvironmentVariable('SARVAM_API_KEY', 'paste-your-sarvam-key', 'User')",
+               b: "[Environment]::SetEnvironmentVariable('ANTHROPIC_API_KEY', 'paste-your-anthropic-key', 'User')"},
+         mac: {a: 'security add-generic-password -s freefall/ANTHROPIC_API_KEY -a freefall -w\nsecurity add-generic-password -s freefall/SARVAM_API_KEY -a freefall -w',
+               b: 'security add-generic-password -s freefall/ANTHROPIC_API_KEY -a freefall -w'}},
+  run: {win: '& "$env:USERPROFILE\\.freefall\\venv\\Scripts\\python.exe" "$env:USERPROFILE\\.freefall\\buddy.py"',
+        mac: '~/.freefall/venv/bin/python ~/.freefall/buddy.py'},
+  boot: {win: 'powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\\.freefall\\add-startup.ps1"',
+         mac: 'bash ~/.freefall/add-startup.sh'},
+  doctor: {win: '& "$env:USERPROFILE\\.freefall\\venv\\Scripts\\python.exe" -m freefall doctor',
+           mac: '~/.freefall/venv/bin/python -m freefall doctor'}
+};
+const term = {win: 'PowerShell', mac: 'Terminal'};
+function steps(os, p) {
+  const s = [
+    ['Download and unzip', `Use the ${os === 'win' ? 'Windows' : 'macOS'} button above, then open <strong>${term[os]}</strong> and run this. It unzips the package from your Downloads folder and steps into it.${os === 'mac' ? ' (Safari may have unzipped it already; that’s fine.)' : ''}`, W.unzip[os]],
+    ['Install', (p === 'b' ? 'Installs everything plus on-device English hearing (a one-time ~670 MB download). ' : 'Installs Freefall, buddy and its packages into its own folder. ') + 'Takes a few minutes the first time and ends with “selftest ok”.', W.install[os][p]],
+    ['Save your keys', os === 'win'
+      ? 'Replace the placeholder text with your key, keep the quotes, run it, then <strong>close PowerShell and open a new window</strong> so it sees the keys.'
+      : 'Each command asks for the key, so it never shows on screen or in your history. Paste the key when asked and press Enter.', W.keys[os][p],
+      os === 'win' ? 'Never share a screenshot of this window while your key is in it.' : ''],
+  ];
+  if (os === 'mac') s.push(['Allow the permissions', 'Open <strong>System Settings › Privacy &amp; Security</strong> and turn on Terminal under <strong>Microphone, Screen Recording, Accessibility and Input Monitoring</strong>. Then quit Terminal completely (Cmd+Q) and open it again. This opens the right page:', 'open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"']);
+  s.push(
+    ['Try a dry run', 'It listens and talks but clicks nothing. Say <strong>“Jarvis, how are you?”</strong> and watch for the glowing orb.', W.run[os]],
+    ['Go live', 'Now it really clicks and types, and still asks before risky steps. Press <strong>Esc twice</strong> to stop it any time.', W.run[os] + ' --live'],
+    ['Start it automatically (optional)', `Starts Jarvis quietly each time you sign in, live and with confirmations on. Quit it from the ${os === 'win' ? 'tray icon' : 'menu bar'}.`, W.boot[os]]
+  );
+  return s;
+}
+const esc = t => t.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let os = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? 'mac' : 'win', path = 'a';
+const $ = id => document.getElementById(id);
+function render() {
+  $('steps').innerHTML = steps(os, path).map(([h, p, cmd, note]) =>
+    `<li><div><h3>${h}</h3><p>${p}</p><div class="code"><pre><code>${esc(cmd)}</code></pre><button class="copy" type="button">Copy</button></div>${note ? `<p class="note">${note}</p>` : ''}</div></li>`).join('');
+  $('doc-cmd').textContent = W.doctor[os];
+  $('os-win').setAttribute('aria-pressed', os === 'win'); $('os-mac').setAttribute('aria-pressed', os === 'mac');
+  $('p-a').setAttribute('aria-pressed', path === 'a'); $('p-b').setAttribute('aria-pressed', path === 'b');
+  const mine = $(os === 'win' ? 'dl-win' : 'dl-mac'), other = $(os === 'win' ? 'dl-mac' : 'dl-win');
+  mine.classList.add('main'); other.classList.remove('main');
+  if (mine.previousElementSibling === other) mine.after(other);
+}
+$('os-win').onclick = () => { os = 'win'; render(); };
+$('os-mac').onclick = () => { os = 'mac'; render(); };
+$('p-a').onclick = () => { path = 'a'; render(); };
+$('p-b').onclick = () => { path = 'b'; render(); };
+$('dl-win').addEventListener('click', () => { os = 'win'; render(); });
+$('dl-mac').addEventListener('click', () => { os = 'mac'; render(); });
+$('steps').addEventListener('click', async e => {
+  const b = e.target.closest('.copy'); if (!b) return;
+  const text = b.previousElementSibling.textContent;
+  try { await navigator.clipboard.writeText(text); }
+  catch { const r = document.createRange(); r.selectNodeContents(b.previousElementSibling); const s = getSelection(); s.removeAllRanges(); s.addRange(r); try { document.execCommand('copy'); } catch {} }
+  b.textContent = 'Copied'; b.classList.add('done');
+  setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('done'); }, 1600);
+});
+const G = [
+  ['Everyday', 'Opening, typing, scrolling, switching.', ['Jarvis, open Notepad', 'open Teams and go to Sai’s chat', 'scroll down', 'switch back to Chrome', 'type “on my way”', 'stop']],
+  ['About your screen', 'Answers without clicking anything.', ['what am I looking at?', 'explain this error', 'read this to me', 'translate this into Hindi', 'summarise this page']],
+  ['Files, web and code', 'The hands: reads freely, asks before creating or changing anything.', ['what’s in my Downloads folder?', 'search the web for today’s top AI news', 'make a file with three lunch ideas', 'find the PDF I downloaded yesterday']],
+  ['Teach it a routine', 'Do it once while it watches, then replay by name.', ['watch me', 'done, call it timesheet', 'do my timesheet', 'what routines do you know?', 'forget the timesheet routine']],
+  ['Privacy, undo, cost', 'Quick commands answered on your computer.', ['go private', 'back', 'undo that', 'how much have I spent today?']],
+  ['Only you', 'It can learn your voice and ignore everyone else.', ['learn my voice', 'forget my voice']]
+];
+$('groups').innerHTML = G.map(([h, p, c]) => `<div class="card group"><h3>${h}</h3><p>${p}</p><div class="chips">${c.map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div></div>`).join('');
+render();
+}
+</script>
+</body>
+</html>
