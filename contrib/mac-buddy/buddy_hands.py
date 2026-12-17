@@ -15,6 +15,9 @@ READ_ONLY = {"Read", "Glob", "Grep", "LS", "WebSearch", "WebFetch", "TodoWrite",
              "ToolSearch", "ListMcpResourcesTool", "ReadMcpResourceTool"}
 SAFE_BASH = re.compile(r"^\s*(?:ls|dir|pwd|cd|cat|type|head|tail|wc|where|which|whoami|date|echo|find|tree|"
                        r"git (?:status|log|diff|show|branch)|python --version|node --version)\b[^;|&><`$]*$", re.I)
+SAFE_PS = re.compile(r"^\s*(?:Get-ChildItem|gci|ls|dir|Get-Item|Get-Content|gc|cat|type|Test-Path|Resolve-Path|"
+                     r"Get-Location|pwd|Get-Date|Measure-Object|Select-Object|Sort-Object|Where-Object|"
+                     r"Format-Table|Format-List|Select-String)(?=\s|$)(?:[^;&><`$(){}]|\$env:\w+|\$_\.\w+)*$", re.I)
 HANDOFF = re.compile(r"^\s*HANDS:\s*(.+)$", re.I | re.S)
 
 VOICE_RULES = (
@@ -22,7 +25,7 @@ VOICE_RULES = (
     "you and your final answer is read aloud: one to three short spoken sentences, plain words, no markdown, no "
     "lists, no code, no file paths longer than needed. Put anything long (documents, code, tables, research "
     "notes) into a file, in ~/Documents/Jarvis unless the user said where, and say where it is. Do the work "
-    "yourself; ask a question only when you truly can't guess. Reply in the language the user spoke."
+    "yourself; ask a question only when you truly can't guess. To look at files and folders use Glob, Grep, Read and LS, not shell commands. Reply in the language the user spoke."
 )
 
 
@@ -36,9 +39,10 @@ def needs_ok(tool, args):
     """None when a tool call can run without asking, else the question to ask out loud."""
     if tool in READ_ONLY or tool.startswith("mcp__") and re.search(r"__(?:get|list|search|read|fetch|find)", tool):
         return None
-    if tool == "Bash":
+    if tool in ("Bash", "PowerShell"):
         cmd = str(args.get("command", ""))
-        if SAFE_BASH.match(cmd):
+        if (SAFE_BASH if tool == "Bash" else SAFE_PS).match(cmd) and (tool == "Bash" or all(
+                SAFE_PS.match(part) for part in cmd.split("|"))):
             return None
         what = args.get("description") or cmd
         return f"run this command: {what[:120]}"
@@ -162,6 +166,11 @@ def spoken(text):
 
 
 def selftest():
+    for ok in ("Get-ChildItem $env:USERPROFILE\\Downloads -Directory | Select-Object Name", "dir C:\\x", "ls -Force"):
+        assert needs_ok("PowerShell", {"command": ok}) is None, ok
+    for bad in (" Remove-Item x", "Get-ChildItem | Remove-Item", "gci; del x", "gcix", "ls > out.txt",
+                "Get-ChildItem | ForEach-Object { Remove-Item $_ }", "Get-Content (Invoke-WebRequest x)"):
+        assert needs_ok("PowerShell", {"command": bad}), bad
     assert handoff('HANDS: find my resume') == "find my resume"
     assert handoff("Done.") is None
     assert needs_ok("Read", {"file_path": "a"}) is None and needs_ok("WebSearch", {}) is None

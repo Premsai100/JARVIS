@@ -983,8 +983,8 @@ async def _loop(args, cfg, out, control, make_brain, current_brain, monitor, kil
         t = spoken(text).lower().strip(" .!?,")
         if t in PRIVATE_ON:
             private[0] = True
-            return "Private mode: I won't look at the screen. Say 'Jarvis, back' when you're ready."
-        if t in PRIVATE_OFF and private[0]:
+            return "Private mode: I won't look at the screen until you tell me to look again."
+        if private[0] and (t in PRIVATE_OFF or "private" in t and re.search(r"\b(?:off|stop|end|exit|disable|leave)\b", t)):
             private[0] = False
             return "I'm back."
         if _SPEND.search(t):
@@ -1021,7 +1021,7 @@ async def _loop(args, cfg, out, control, make_brain, current_brain, monitor, kil
             title = foreground_title()
             why = None
             if private[0]:
-                why = "Private mode is on, so I'm not looking at the screen. Say 'Jarvis, back' to turn it off."
+                why = "Private mode is on, so I'm not looking at the screen."
             elif title and any(k in title.lower() for k in cfg.private_titles):
                 # ponytail: substring match on the window title; tune private_titles in config.toml
                 why = "That window looks private (a sign-in or banking page), so I won't look at it. Switch windows and ask again."
@@ -1093,8 +1093,8 @@ async def _loop(args, cfg, out, control, make_brain, current_brain, monitor, kil
             memory.save(mem_path, memory.record(memory.load(mem_path), spoken(text)))  # finished requests only
         history.append((text, result.summary or result.status, True))
         del history[:-8]
-        if not undo:
-            last_done.clear()
+        if not undo and any(t.command.split()[0] not in ("say", "done", "wait") for t in result.timings if t.command):
+            last_done.clear()  # only tasks that changed something can be undone
             last_done.update(text=text, summary=result.summary or result.status,
                              commands=[t.command for t in result.timings])
         out(result_line(result))

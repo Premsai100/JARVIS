@@ -496,13 +496,30 @@ class MicBuffer:
     def __init__(self, seconds=20):
         self.blocks = deque(maxlen=int(seconds * 20))  # 50 ms blocks
 
-    def push(self, block):
-        self.blocks.append((time.monotonic(), block.reshape(-1).copy()))
+    def push(self, block, rms, speaking):
+        self.blocks.append((time.monotonic(), block.reshape(-1).copy(), rms, speaking))
 
-    def since(self, start):
+    def utterance(self, end):
+        """Your last sentence before `end` (the transcript arrives after you stop talking): the loud blocks
+        of the last stretch of speech, skipping buddy's own voice. None if nothing was heard."""
         import numpy as np
-        parts = [b for t, b in list(self.blocks) if t >= start]
-        return np.concatenate(parts).astype("float32") if parts else None
+        blocks = [b for b in list(self.blocks) if b[0] <= end]
+        if not blocks:
+            return None
+        noise = float(np.percentile([b[2] for b in blocks], 20))
+        loud = max(noise * 3, 0.004)
+        parts, gap = [], 0
+        for t, block, rms, speaking in reversed(blocks):
+            if speaking or end - t > 15:
+                break
+            if rms >= loud:
+                parts.append(block)
+                gap = 0
+            elif parts:
+                gap += 1
+                if gap > 16:  # 0.8 s of quiet: the sentence started here
+                    break
+        return np.concatenate(parts[::-1]).astype("float32") if parts else None
 
 
 VOICE_LEARN = {"learn my voice", "remember my voice", "recognise my voice", "recognize my voice", "enroll my voice",
@@ -778,7 +795,7 @@ class Runner:
         self.context, self.context_until = context, time.monotonic() + FOLLOW_S + 30
 
     def _clip(self, began):
-        return self.mic.since(began - 0.3) if getattr(self, "mic", None) is not None else None
+        return self.mic.utterance(time.monotonic()) if getattr(self, "mic", None) is not None else None
 
     def _voiceid(self):
         if self.voiceid is None:
@@ -1008,8 +1025,8 @@ def main():
                 import sounddevice as sd
 
                 def cb(data, *_):
-                    mic.push(data)
                     rms = float((data.astype("float32") ** 2).mean() ** 0.5)
+                    mic.push(data, rms, voice.speaking)
                     self.level = max(rms * 12, self.level * 0.85)
                     if barge.feed(rms, voice.speaking):
                         voice.stop()  # you started talking: stop mid-word and listen
