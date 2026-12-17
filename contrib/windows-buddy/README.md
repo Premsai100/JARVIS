@@ -95,6 +95,7 @@ were tuned on Claude. Expect rougher results.
 |---|---|
 | Say **"Jarvis, open Notepad"** (or "buddy …") | The orb appears and does it. Simple things (open an app, scroll, new tab) need no AI and take well under a second |
 | Keep talking within 15 s of its reply | Up to two follow-ups need no wake word; the cyan ring shows the time left |
+| "Jarvis, use a female voice" / "male voice" / "use the voice kavya" | Changes its Sarvam voice and remembers it |
 | Hold **Right Ctrl** while speaking | Counts as talking to it, no wake word |
 | Talk while it speaks | It stops and listens |
 | Say **"stop" / "wait" / "ruko" / "bas"** | It halts the current task |

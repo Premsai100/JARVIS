@@ -255,7 +255,7 @@ def is_stop(text):
 
 
 OPEN = re.compile(r"(?i)^(?:(?:hey )?jarvis,? )?(?:(?:can|could|would|will) you )?(?:please |just )*open (?:up )?(?:the |my )?"
-                  r"(.+?)(?: app| application)?(?: (?:in|on) (?:the |my )?desktop)?(?: please| now)?[.?!]*$")
+                  r"(.+?)(?: app| application)?(?: (?:in|on) (?:the |my )?desktop)?(?: again| please| now| for me)*[.?!]*$")
 ALIASES = {"vs code": "visual studio code", "vscode": "visual studio code", "vsc": "visual studio code",
            "teams": "microsoft teams", "edge": "microsoft edge", "chrome": "google chrome", "settings": "settings"}
 _apps = None
@@ -297,6 +297,33 @@ def launch(text):
     if name:
         subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{start_apps()[name]}"])
     return name
+
+
+# Sarvam bulbul:v3 voices (its docs don't say which are female; "female" -> priya, "male" -> shubh: change to taste)
+SPEAKERS = {"shubh", "aditya", "ritu", "priya", "neha", "rahul", "pooja", "rohan", "simran", "kavya", "amit", "dev",
+            "ishita", "shreya", "ratan", "varun", "manan", "sumit", "roopa", "kabir", "aayan", "ashutosh", "advait",
+            "anand", "tanya", "tarun", "sunny", "mani", "gokul", "vijay", "shruti", "suhani", "mohit", "kavitha",
+            "rehan", "soham", "rupali"}
+SPEAKER_FILE = os.path.expanduser("~/.freefall/speaker.txt")
+VOICE_SWITCH = re.compile(r"(?i)\b(?:(female|woman|girl|lady)|(male|man|boy))\b.*\bvoice\b|\bvoice\b.*\b(?:(female|woman|girl|lady)|(male|man|boy))\b")
+VOICE_NAME = re.compile(r"(?i)\b(?:use|switch to|change to|try)\s+(?:the\s+)?voice\s+(\w+)")
+
+
+def saved_speaker():
+    try:
+        name = open(SPEAKER_FILE, encoding="utf-8").read().strip()
+        return name if name in SPEAKERS else None
+    except OSError:
+        return None
+
+
+def speaker_for(text):
+    """'use a female voice' -> 'priya', 'use the voice kavya' -> 'kavya', else None."""
+    if (m := VOICE_NAME.search(text)) and m[1].lower() in SPEAKERS:
+        return m[1].lower()
+    if m := VOICE_SWITCH.search(text):
+        return "priya" if (m[1] or m[3]) else "shubh"
+    return None
 
 
 def is_noise(text):
@@ -347,10 +374,12 @@ def selftest():
     assert is_stop("Stop.") and is_stop("wait wait") and is_stop("रुको") and is_stop("bas karo")
     assert not is_stop("stop the music and open spotify now")
     assert is_noise("Um.") and not is_noise("open chrome")
+    assert speaker_for("can you switch your tone to a female voice") == "priya" and speaker_for("use a male voice") == "shubh"
+    assert speaker_for("use the voice kavya") == "kavya" and speaker_for("open notepad") is None
     apps = {"Microsoft Teams": "a", "Microsoft Edge": "b", "Visual Studio Code": "c", "Outlook (new)": "d", "Google Chrome": "e"}
     pick = lambda t: (m := OPEN.match(t)) and find_app(m[1], apps)
     assert pick("Open Microsoft Teams app in desktop.") == "Microsoft Teams" and pick("Can you open VS Code?") == "Visual Studio Code"
-    assert pick("open outlook") == "Outlook (new)" and pick("Can you just open the Teams?") == "Microsoft Teams"
+    assert pick("Can you open Teams again?") == "Microsoft Teams" and pick("open outlook") == "Outlook (new)" and pick("Can you just open the Teams?") == "Microsoft Teams"
     assert not pick("Can you just open in Chrome?") and not pick("Open Outlook in Microsoft Edge.")
     assert not pick("Can you open a VS Code content observability code?") and not pick("open the downloads folder")
     assert parse("[  4.2] confirm: press return (the focused element is unknown)") == ("confirm", "press return")
@@ -368,6 +397,7 @@ def selftest():
     r.busy = r.asking = False
     r.held, r.hold_gen, r.hold_lock = "", 0, threading.Lock()
     r.muted, r.ptt_t = False, 0.0
+    r._enrolled = lambda: False  # tests run the same whether or not this PC learned a voice
     r.awake_until = float("inf")  # the hold / busy checks below run as if awake
     r.heard("type an email asking permission for")
     assert sent == [] and r.held
@@ -475,7 +505,7 @@ class Voice:
 
     def __init__(self, emit):
         self.emit, self.key = emit, os.environ.get("SARVAM_API_KEY")
-        self.speaker = os.environ.get("SARVAM_TTS_SPEAKER", "shubh")
+        self.speaker = os.environ.get("SARVAM_TTS_SPEAKER") or saved_speaker() or "shubh"
         self.q, self.idle, self.cut = queue.Queue(), threading.Event(), threading.Event()
         self.idle.set()
         self.current, self.recent, self.ps, self.n = "", deque(maxlen=4), None, 0
@@ -894,7 +924,7 @@ class Runner:
                 self.send("yes" if answer else "no")
                 self.emit(("caption", "Okay." if answer else "Okay, I won't."))
                 return
-        if self.working() and not is_stop(text) and len(words(text)) < 3:
+        if self.working() and not is_stop(text) and len(words(text)) < 3 and not self._enrolled():
             return  # "Common." / "7." from the room must not cancel a task halfway; say 3+ words to replace it
         self.voice.stop()  # barge-in: stop talking, listen
         if self.working() and is_stop(text):
@@ -964,6 +994,13 @@ class Runner:
 
     def _voice_cmd(self, text):
         t = " ".join(words(text))
+        if name := speaker_for(text):
+            self.voice.speaker = name
+            os.makedirs(os.path.dirname(SPEAKER_FILE), exist_ok=True)
+            open(SPEAKER_FILE, "w", encoding="utf-8").write(name)
+            self._reply("Okay, this is my new voice." if getattr(self.voice, "key", None) else
+                        "Voice changes need a Sarvam key; I'm using the Windows voice.")
+            return True
         if t in VOICE_LEARN:
             if getattr(self, "mic", None) is None:
                 self._reply("I can't reach the microphone, so I can't learn your voice.")
