@@ -80,7 +80,7 @@ Options 2 and 3 are supported by Freefall but untested with buddy. Expect roughe
 
 ## First-day tips
 
-- Say **"Jarvis"** first. Up to two follow-ups within 15 seconds don't need it; after that, say "Jarvis" again.
+- Say **"Jarvis"** first. Follow-ups within 15 seconds don't need it (until it has learned your voice, only two in a row).
 - **"Stop"** or **Esc twice** halts everything. When it asks *"Should I…?"*, answer **yes** or **no**.
 - Hold **Right Option** while speaking to talk to it without the wake word.
 - Use **headphones**. With loud speakers it can hear itself.

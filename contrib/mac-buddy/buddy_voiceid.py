@@ -75,7 +75,7 @@ class VoiceID:
 
     def embed(self, samples):
         feats = fbank(samples)
-        if len(feats) < 50:  # under half a second: can't tell
+        if len(feats) < 120:  # under ~1.2 s ("Yes."): too short to judge, so it is never rejected
             return None
         e = self._model().run(["embs"], {"feats": feats[None]})[0][0]
         return e / (np.linalg.norm(e) + 1e-9)

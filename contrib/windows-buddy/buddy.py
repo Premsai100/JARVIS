@@ -89,7 +89,7 @@ DANGLING = {"for", "to", "and", "or", "but", "the", "a", "an", "of", "with", "ab
             "that", "so", "like", "um", "uh", "hmm", "then", "because", "is", "are", "से", "और", "के", "की", "का", "को", "में"}
 ACK = {"hi-IN": "ठीक है।", "te-IN": "సరే.", "ta-IN": "சரி.", "kn-IN": "ಸರಿ.", "ml-IN": "ശരി.", "bn-IN": "ঠিক আছে।",
        "mr-IN": "ठीक आहे.", "gu-IN": "ઠીક છે.", "pa-IN": "ਠੀਕ ਹੈ.", "od-IN": "ଠିକ ଅଛି."}
-HOLD_S = 2.5  # how long to wait for the rest of a sentence that stopped mid-way
+HOLD_S = 4.0  # how long to wait for the rest of a sentence that stopped mid-way
 
 
 def unfinished(text):
@@ -100,7 +100,7 @@ def unfinished(text):
 
 # Wake words, as speech to text writes them. BUDDY_WAKE=off answers everything it hears.
 WAKE = set() if os.environ.get("BUDDY_WAKE", "").lower() in ("off", "0", "no") else {
-    "jarvis", "jarvish", "jarvi", "javis", "jervis", "jarves",  # not "buddy": speech-to-text hears it as "body"
+    "jarvis", "jarvish", "jarvi", "javis", "jervis", "jarves", "charvis", "jarus", "jaris", "jarwis", "hejarus",  # not "buddy": speech-to-text hears it as "body"
     "जार्विस", "जारविस", "జార్విస్", "ஜார்விஸ்", "ಜಾರ್ವಿಸ್", "ജാർവിസ്"}
 FOLLOW_S = 15  # after a reply, keep listening this long without the wake word
 MAX_FOLLOW = 2  # ...for at most this many requests in a row; then "Jarvis" again
@@ -239,6 +239,51 @@ def is_stop(text):
     return 0 < len(w) <= 3 and any(x in STOP for x in w)
 
 
+OPEN = re.compile(r"(?i)^(?:(?:hey )?jarvis,? )?(?:(?:can|could|would|will) you )?(?:please |just )*open (?:up )?(?:the |my )?"
+                  r"(.+?)(?: app| application)?(?: (?:in|on) (?:the |my )?desktop)?(?: please| now)?[.?!]*$")
+ALIASES = {"vs code": "visual studio code", "vscode": "visual studio code", "vsc": "visual studio code",
+           "teams": "microsoft teams", "edge": "microsoft edge", "chrome": "google chrome", "settings": "settings"}
+_apps = None
+
+
+def start_apps():
+    """Windows Start menu apps: {name: AppID}, read once (about a second) in the background at startup."""
+    global _apps
+    if _apps is None:
+        try:
+            out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                                  "Get-StartApps | ForEach-Object { $_.Name + [char]9 + $_.AppID }"],
+                                 capture_output=True, text=True, timeout=20, creationflags=0x08000000).stdout
+            _apps = dict(l.split("\t", 1) for l in out.splitlines() if "\t" in l)
+        except Exception:
+            _apps = {}
+    return _apps
+
+
+def find_app(query, apps):
+    """'teams' -> 'Microsoft Teams': an exact name, else the shortest name that contains the query."""
+    q = re.sub(r"\s+", " ", query.lower().strip(" .?!"))
+    q = ALIASES.get(q, q)
+    if not q or q.startswith(("in ", "on ", "a new", "new ", "this", "that", "it")) or "/" in q or ".com" in q:
+        return None
+    names = [n for n in apps if q == n.lower()] or sorted((n for n in apps if q in n.lower()), key=len)
+    return names[0] if names else None
+
+
+def launch(text):
+    """Open an app named in a plain "open X" request without touching the keyboard. Its name, or None."""
+    m = OPEN.match(text.strip())
+    if not m:
+        return None
+    if MAC:
+        app = m[1].strip(" .?!")
+        return app if subprocess.run(["open", "-a", app], capture_output=True).returncode == 0 else None
+    name = find_app(m[1], start_apps())
+    if name:
+        subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{start_apps()[name]}"])
+    return name
+
+
 def is_noise(text):
     return all(x in FILLER for x in words(text))
 
@@ -266,6 +311,8 @@ def tts_language(text):
 
 
 def selftest():
+    global _apps
+    _apps = {}  # never launch a real app from the self-test
     assert parse("[ 13.859]   posted: mouse_move(225.8,152.2) mouse_down(225.8,152.2) left") == ("click", (225.8, 152.2))
     assert parse("[ 13.859]   posted: mouse_move(225.8,152.2)") == ("move", (225.8, 152.2))
     assert parse("[  0.032] voice: microphone -> VAD -> sarvam:saaras:v4") == ("listening", None)
@@ -285,6 +332,12 @@ def selftest():
     assert is_stop("Stop.") and is_stop("wait wait") and is_stop("रुको") and is_stop("bas karo")
     assert not is_stop("stop the music and open spotify now")
     assert is_noise("Um.") and not is_noise("open chrome")
+    apps = {"Microsoft Teams": "a", "Microsoft Edge": "b", "Visual Studio Code": "c", "Outlook (new)": "d", "Google Chrome": "e"}
+    pick = lambda t: (m := OPEN.match(t)) and find_app(m[1], apps)
+    assert pick("Open Microsoft Teams app in desktop.") == "Microsoft Teams" and pick("Can you open VS Code?") == "Visual Studio Code"
+    assert pick("open outlook") == "Outlook (new)" and pick("Can you just open the Teams?") == "Microsoft Teams"
+    assert not pick("Can you just open in Chrome?") and not pick("Open Outlook in Microsoft Edge.")
+    assert not pick("Can you open a VS Code content observability code?") and not pick("open the downloads folder")
     assert parse("[  4.2] confirm: press return (the focused element is unknown)") == ("confirm", "press return")
     assert parse("[  0.0] ready: send 'task <text>'") == ("ready", None)
     assert yes_no("Yes, do it.") is True and yes_no("haan") is True and yes_no("हाँ") is True
@@ -343,7 +396,19 @@ def selftest():
         assert sent[-1] == "task open notepad"
         n = len(sent); r.awake_until = time.monotonic() + 10
         r.heard("आता"); assert len(sent) == n  # lone word in the follow-up window: ignored
+        r._enrolled = lambda: False  # no voice learned: the room rules apply
         r.busy = True; r.heard("what are you doing there"); assert len(sent) == n  # working: room talk ignored
+        r._enrolled = lambda: True; r.heard("take notes in that meeting"); assert sent[-1] == "task take notes in that meeting"
+        r._enrolled = lambda: False  # voice learned: follow-ups while busy reach it (others are filtered by voice)
+        r.busy = False; echo0, r.voice.echo = r.voice.echo, (lambda t: True)  # sounds like what it just said...
+        class Mic:  # ...but the mic heard you after it stopped talking: an answer, not an echo
+            clip = None
+            def utterance(self, end): return self.clip
+        r.mic = Mic(); n = len(sent); r.awake_until = time.monotonic() + 10
+        r.heard("the teams calendar on screen"); assert len(sent) == n  # nothing after its speech: echo
+        r.mic.clip = [0.1]; r._owner = lambda began: True
+        r.heard("the teams calendar on screen"); assert sent[-1] == "task the teams calendar on screen"
+        r.mic, r.voice.echo = None, echo0
         r.busy = False
         r.chain = 0; r.heard("open the downloads folder"); r.heard("now scroll down a bit")
         n = len(sent); r.heard("we should talk about the demo later"); assert len(sent) == n  # third in a row: ignored
@@ -685,7 +750,7 @@ class Runner:
                 release_modifiers()
 
     def heard(self, text):
-        if is_noise(text) or self.voice.echo(text):
+        if is_noise(text) or (self.voice.echo(text) and not self._spoke_after()):
             return  # filler, or our own voice through the speakers
         began, self.utt_start = getattr(self, "utt_start", None) or time.monotonic(), None
         if self.muted:
@@ -720,11 +785,12 @@ class Runner:
             return True
         stripped = strip_wake(text)
         if stripped is None:  # a follow-up: you started talking while it spoke or soon after
-            if self.working():
+            room = not self._enrolled()  # your voice learned = other people are filtered already
+            if room and self.working():
                 return False  # while it works only "Jarvis ..." or "stop" reach it, not the room
             if len(words(text)) < 2 and yes_no(text) is None and not self._asked():
                 return False  # a lone word in the room ("aata", "okay") is not a request
-            if getattr(self, "chain", 0) >= MAX_FOLLOW and not self._asked():
+            if room and getattr(self, "chain", 0) >= MAX_FOLLOW and not self._asked():
                 return False  # two follow-ups in a row already: say "Jarvis" again
             began = began or time.monotonic()
             last_end = getattr(self.voice, "last_end", 0.0)
@@ -739,6 +805,14 @@ class Runner:
             self.awake_until = time.monotonic() + FOLLOW_S
             return False
         return True
+
+    def _spoke_after(self):
+        """The mic heard you after buddy stopped talking: an answer that repeats its words, not an echo."""
+        mic = getattr(self, "mic", None)
+        return mic is not None and not getattr(self.voice, "speaking", False) and mic.utterance(time.monotonic()) is not None
+
+    def _enrolled(self):
+        return os.path.exists(os.path.expanduser("~/.freefall/voice.npy"))
 
     def _asked(self):
         """Did its last reply end with a question? Then a one-word answer ("both") is for it."""
@@ -803,6 +877,10 @@ class Runner:
         if self._voice_cmd(text):
             return
         if getattr(self, "recorder", None) is not None and self._teach(text):
+            return
+        if name := launch(text):
+            self.emit(("heard", text))
+            self._reply(f"Opening {name}.")
             return
         self.emit(("heard", text))
         if not is_question(text):  # questions get their answer, not "On it." first
@@ -1006,6 +1084,8 @@ class Runner:
 
 
 def main():
+    if not MAC:
+        threading.Thread(target=start_apps, daemon=True).start()  # so the first "open X" is instant
     if sys.stdout is None:  # started by pythonw (Windows startup): no console, so log to a file
         # (on a Mac the login item sends output to the same log itself)
         log = os.path.expanduser("~/.freefall/buddy.log")
