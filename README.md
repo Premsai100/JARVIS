@@ -1,3 +1,64 @@
+# JARVIS
+
+A voice assistant for Windows and macOS that sees your screen and acts on it. Say **"Jarvis"**, ask for
+something ("open Teams and go to Sai's chat", "explain this error", "what's in my Downloads folder?"),
+and it answers out loud, clicks and types for you, and asks before anything risky.
+
+> **JARVIS is built on [Freefall](https://github.com/walidboulanouar/freefall), created by
+> [Walid Boulanouar](https://github.com/walidboulanouar) with many contributors.** Freefall does the hard
+> part: seeing the screen, planning with an AI model, the safety gate, and the mouse and keyboard control.
+> JARVIS is an independent fork, not an official Freefall release, and is not endorsed by the Freefall
+> project. Freefall's MIT licence and copyright notice are kept unchanged in [LICENSE](LICENSE).
+
+## Credits
+
+- **Walid Boulanouar**: creator and main author of Freefall.
+- **Freefall contributors** with commits in this history: Adel Dahani, Giampaolo Casolla, Theskr142,
+  sangcodex, Kaviraj, Li Rui, MSedge, Moinuddin Shaik, Subham Sharma, Wang Feng and zhaoyuke, plus
+  dozens more credited as co-authors of their changes. The full list is on
+  [Freefall's contributors page](https://github.com/walidboulanouar/freefall/graphs/contributors).
+- **JARVIS additions**: [Premsai100](https://github.com/Premsai100).
+- **Services and models JARVIS uses** (each installed or downloaded from its own source, not bundled here):
+  Anthropic's Claude models and the Claude Agent SDK, Sarvam AI speech, Qt for Python (PySide6), and the
+  WeSpeaker CAM++ speaker model published through the sherpa-onnx project.
+
+## What JARVIS adds to Freefall
+
+**Runs on Windows as an always-on assistant**
+- A warm loop mode that stays running, so requests start in well under a second.
+- Fixes for Freefall's Windows preview, plus Windows-specific shortcuts and app tips.
+- Sarvam speech recognition and voice in English and Indian languages; replies in the language you spoke.
+- Memory of what you asked before, and per-app tips (Teams, Chrome, Outlook...).
+
+**The orb companion (`buddy.py`)**
+- Wake word "Jarvis", a 15-second follow-up window, push-to-talk, and talking over it to interrupt.
+- Spoken yes/no confirmations, an echo filter, and a tray icon; starts at sign-in if you want.
+- A macOS version: Keychain keys, the Mac voice, Right Option push-to-talk and a login agent.
+
+**New abilities**
+- **Hands**: files, folders, the web and a terminal through the Claude Agent SDK. Reading runs freely;
+  creating, changing or running anything is asked out loud first.
+- **Screen questions** ("what am I looking at?", "explain this error") answered without clicking.
+- **Private mode** by voice, and automatically on sign-in, banking and OTP windows.
+- **Cost meter** ("how much have I spent today?") and an optional daily limit.
+- **Undo** ("undo that") for its last action.
+- **Teach by showing**: "watch me", do it once, then "do my timesheet".
+- **Recognises your voice** after "learn my voice", and ignores others.
+- **Meeting reminders and a morning briefing** from the Calendar app (macOS).
+
+**Packaging**: one-step installers for Windows and macOS, and a self-contained download page.
+
+## Get started
+
+- Windows: [contrib/windows-buddy/README.md](contrib/windows-buddy/README.md)
+- macOS (early build, not yet tested on a Mac): [contrib/mac-buddy/README.md](contrib/mac-buddy/README.md)
+- Planned features: [contrib/BUDDY-TODO.md](contrib/BUDDY-TODO.md)
+
+---
+
+*Everything below is Freefall's own README, kept as its authors wrote it. Its install links point to the
+official Freefall releases, not to JARVIS.*
+
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/freefall-logo-dark.png">
