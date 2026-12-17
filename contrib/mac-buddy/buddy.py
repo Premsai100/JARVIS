@@ -8,7 +8,7 @@ up between requests; scroll / new tab / open <app> run with no model call) and d
   - Talks back with Sarvam Bulbul (SARVAM_API_KEY), else the system voice (Windows or macOS).
   - Conversation: speak while it talks and it stops talking and listens. Speak while
     it works: "stop" / "wait" / "ruko" / "bas" halts it, anything else replaces the task.
-  - Wake word: start or end with "Jarvis" / "buddy" ("Jarvis, open Chrome", "how are you, buddy?").
+  - Wake word: start or end with "Jarvis" ("Jarvis, open Chrome", "how are you, Jarvis?").
     For 15 s after it finishes speaking, follow-ups need no wake word. "Stop" always works. BUDDY_WAKE=off: answer everything.
   - Confirmations by voice: it asks "Should I press return?" and you say yes / no / haan / nahi.
 
@@ -100,8 +100,8 @@ def unfinished(text):
 
 # Wake words, as speech to text writes them. BUDDY_WAKE=off answers everything it hears.
 WAKE = set() if os.environ.get("BUDDY_WAKE", "").lower() in ("off", "0", "no") else {
-    "jarvis", "jarvish", "jarvi", "javis", "jervis", "jarves", "buddy", "body", "baddy",
-    "जार्विस", "जारविस", "बडी", "జార్విస్", "బడ్డీ", "ஜார்விஸ்", "ಜಾರ್ವಿಸ್", "ജാർവിസ്"}
+    "jarvis", "jarvish", "jarvi", "javis", "jervis", "jarves",  # not "buddy": speech-to-text hears it as "body"
+    "जार्विस", "जारविस", "జార్విస్", "ஜார்விஸ்", "ಜಾರ್ವಿಸ್", "ജാർവിസ്"}
 FOLLOW_S = 15  # after a reply, keep listening this long without the wake word
 
 
@@ -329,7 +329,8 @@ def selftest():
         r.muted = False; r.awake_until = 0.0
     assert slept(100.0, 160.0) and not slept(100.0, 102.5) and not slept(100.0, 110.0)
     assert strip_wake("Hey Jarvis, open Chrome.") == "open Chrome"
-    assert strip_wake("So how are you, buddy?") == "So how are you"
+    assert strip_wake("So how are you, Jarvis?") == "So how are you"
+    assert strip_wake("ఇప్పుడు ఇది upload చేసి free fall body.") is None  # "body" is not a wake word
     assert strip_wake("Jarvis?") == "" and strip_wake("open chrome") is None
     assert strip_wake("I told somebody about the body of the email today") is None  # not near start/end
     if WAKE:
@@ -338,6 +339,10 @@ def selftest():
         assert len(sent) == n  # the room, not us
         r.heard("Jarvis, open notepad")
         assert sent[-1] == "task open notepad"
+        n = len(sent); r.awake_until = time.monotonic() + 10
+        r.heard("आता"); assert len(sent) == n  # lone word in the follow-up window: ignored
+        r.busy = True; r.heard("what are you doing there"); assert len(sent) == n  # working: room talk ignored
+        r.busy = False
         r.awake_until = time.monotonic() + 5
         r.heard("now type hello world")
         assert sent[-1] == "task now type hello world"  # follow-up, no wake word
@@ -709,6 +714,10 @@ class Runner:
             return True
         stripped = strip_wake(text)
         if stripped is None:  # a follow-up: you started talking while it spoke or soon after
+            if self.working():
+                return False  # while it works only "Jarvis ..." or "stop" reach it, not the room
+            if len(words(text)) < 2 and yes_no(text) is None and not self._asked():
+                return False  # a lone word in the room ("aata", "okay") is not a request
             began = began or time.monotonic()
             last_end = getattr(self.voice, "last_end", 0.0)
             return getattr(self.voice, "speaking", False) or began < max(self.awake_until, last_end + FOLLOW_S)
@@ -719,6 +728,12 @@ class Runner:
             self.awake_until = time.monotonic() + FOLLOW_S
             return False
         return True
+
+    def _asked(self):
+        """Did its last reply end with a question? Then a one-word answer ("both") is for it."""
+        v = self.voice
+        last = getattr(v, "current", "") if getattr(v, "speaking", False) else (v.recent[-1][0] if getattr(v, "recent", None) else "")
+        return str(last).rstrip().endswith("?")
 
     def visible(self):
         """The orb is on screen only while you are talking with it: after "Jarvis", while it works,
