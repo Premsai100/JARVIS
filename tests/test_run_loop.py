@@ -57,3 +57,22 @@ def test_spoken_lead_words():
 
 def test_fillers_inside_are_dropped():
     assert instant_lines("um, can you open uh Chrome?", FRAME, None, None, platform="windows")[2] == 'type "Chrome"'
+
+
+def test_private_spend_undo_commands():
+    from freefall.cli import PRIVATE_OFF, PRIVATE_ON, UNDO, _SPEND, spoken
+
+    assert spoken("Jarvis go private please").lower().replace("jarvis ", "") in PRIVATE_ON
+    assert "back" in PRIVATE_OFF and "undo that" in UNDO
+    assert _SPEND.search("how much have i spent today") and _SPEND.search("what did it cost today")
+    assert not _SPEND.search("open the cost sheet")
+
+
+def test_spend_ledger(tmp_path):
+    from freefall import spend
+
+    assert spend.price("anthropic:claude-haiku-5-5", 1_000_000, 0) == 0.10
+    assert spend.price("unknown-model", 10, 10) == 0.0
+    spend.add(tmp_path, 0.25)
+    assert abs(spend.add(tmp_path, 0.5) - 0.75) < 1e-9
+    assert spend.spoken_total(tmp_path, 2) == "About $0.75 today. Your daily limit is $2.00."

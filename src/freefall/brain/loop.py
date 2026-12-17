@@ -261,6 +261,7 @@ class Brain:
         self.provider = provider
         # The user's per-app notes (app_notes.AppNotes); None = none sent.
         self.app_notes = app_notes
+        self.on_usage = None  # (model, input_tokens, output_tokens) after each planner turn
         # Pointer lane for `point "..."` lines; None = not available here.
         self.pointer = pointer
         # Accessibility element tables from the client (elements.ElementStore);
@@ -1454,6 +1455,12 @@ class Brain:
         ttft = None
         if pt is not None and pt.first_token_at is not None:
             ttft = (pt.first_token_at - pt.request_start) * 1000
+        if self.on_usage is not None:  # the cost meter (spend.py)
+            try:
+                self.on_usage(getattr(self.provider, "model", None), getattr(pt, "input_tokens", None),
+                              getattr(pt, "output_tokens", None))
+            except Exception:
+                pass
         self._log(
             "turn_done",
             turn=turn,

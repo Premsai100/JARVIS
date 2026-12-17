@@ -40,10 +40,11 @@ WHEEL="$(ls "$HERE"/freefall-*.whl | head -1)"
 EXTRAS="voice"; [ "$LOCAL" = 1 ] && EXTRAS="voice,local-stt"
 "$VPY" -m pip install --quiet --upgrade pip
 "$VPY" -m pip install --quiet --force-reinstall --no-deps "$WHEEL"
-"$VPY" -m pip install --quiet "$WHEEL[$EXTRAS]" "PySide6-Essentials==6.12.1"
+"$VPY" -m pip install --quiet "$WHEEL[$EXTRAS]" "PySide6-Essentials==6.12.1" \
+  "claude-agent-sdk==0.2.198" "onnxruntime==1.23.2" "numpy==2.5.5" "pyobjc-framework-EventKit==13.1"  # hands; voice ID; calendar
 
 echo "4/5 Copying buddy and writing settings (existing settings are kept)..."
-cp "$HERE/buddy.py" "$HERE/add-startup.sh" "$HERE/remove-startup.sh" "$ROOT/"
+cp "$HERE"/buddy*.py "$HERE/add-startup.sh" "$HERE/remove-startup.sh" "$ROOT/"
 chmod +x "$ROOT/add-startup.sh" "$ROOT/remove-startup.sh"
 mkdir -p "$CONFIG_DIR"
 CFG="$CONFIG_DIR/config.toml"

@@ -10,5 +10,10 @@ runs_dir = "__RUNS__"                     # logs and screenshots of each run (bu
 # When a task gets stuck, retry it once with a stronger model (told to check what is already done).
 escalate = "anthropic:claude-sonnet-5-5"
 
+# Stop using AI models after this much per day, in US$ ("Jarvis, how much have I spent today?"). 0 = no limit.
+daily_limit_usd = 0
+# Window titles that switch on private mode by themselves (lower case, part of the title):
+# private_titles = ["password", "sign in", "log in", "login", "netbanking", "net banking", "internet banking", "bank", "paypal", "otp"]
+
 # How buddy talks back (sent with every task that goes to the model). Edit freely.
 persona = "You are the user's voice assistant, in the spirit of JARVIS: calm, warm, quietly witty, never wordy. When the user is just chatting or asks a question, answer it yourself in one or two short spoken sentences with say, then done; do not touch the screen. When they ask for something on screen, do it and confirm in a few words. Reply in the language they spoke. In conversation, guess freely what they mean. Before acting on a guess (clicking, typing, sending), ask one short question instead. Keep every say and done text on a single line (no line breaks inside the quotes)."

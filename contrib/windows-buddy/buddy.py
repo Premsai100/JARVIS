@@ -25,6 +25,7 @@ from collections import deque
 
 # Freefall runs from the same Python environment as buddy (python.exe, also when buddy runs under pythonw)
 MAC, WIN = sys.platform == "darwin", sys.platform == "win32"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # buddy_*.py next to this file (-I leaves it out)
 PY = os.path.join(os.path.dirname(sys.executable), "python.exe" if WIN else "python")
 
 # --------------------------------------------------------------------------- parsing
@@ -489,6 +490,26 @@ class Voice:
         return os.path.join(tempfile.gettempdir(), f"buddy_say_{self.n % 3}.wav")
 
 
+class MicBuffer:
+    """The last 20 s of buddy's own microphone stream, to cut out an utterance for the voice check."""
+
+    def __init__(self, seconds=20):
+        self.blocks = deque(maxlen=int(seconds * 20))  # 50 ms blocks
+
+    def push(self, block):
+        self.blocks.append((time.monotonic(), block.reshape(-1).copy()))
+
+    def since(self, start):
+        import numpy as np
+        parts = [b for t, b in list(self.blocks) if t >= start]
+        return np.concatenate(parts).astype("float32") if parts else None
+
+
+VOICE_LEARN = {"learn my voice", "remember my voice", "recognise my voice", "recognize my voice", "enroll my voice",
+               "learn my voice please", "only listen to me"}
+VOICE_FORGET = {"forget my voice", "listen to everyone", "stop recognising my voice", "stop recognizing my voice"}
+
+
 class BargeIn:
     """Your voice over the speakers' bleed, while buddy talks -> True once, so it stops at once
     instead of after your sentence is transcribed. Learns the bleed level during each reply.
@@ -559,6 +580,18 @@ class Runner:
         if "--live" in extra and "--yes-live" not in extra:
             extra.append("--yes-live")  # buddy has no terminal prompt to answer
         self.args = [PY, "-m", "freefall", "run", "--loop", *([] if self.once else ["--voice"]), *extra]
+        import buddy_hands
+        self.hands = None
+        if buddy_hands.available():  # files, web, terminal: Freefall hands such requests over
+            self.hands = buddy_hands.Hands(self.ask, self._hands_done)
+            self.args.append("--hands")
+        self.answer, self.answered = None, threading.Event()
+        import buddy_teach
+        self.recorder, self.taught, self.naming = buddy_teach.Recorder(), None, False
+        self.proactive, self.context, self.context_until = None, "", 0.0
+        self.mic, self.voiceid, self.enrolling = None, None, None  # main() gives the mic buffer
+        if not self.once:  # the Mac asks for Calendar access once; don't hold up start-up for it
+            threading.Thread(target=self._start_proactive, daemon=True).start()
         self.quiet = "--quiet" in extra
         if self.quiet:
             extra.remove("--quiet")
@@ -571,6 +604,27 @@ class Runner:
         threading.Thread(target=self._loop, daemon=True).start()
         if not self.once:
             threading.Thread(target=self._watch_sleep, daemon=True).start()
+
+    def working(self):
+        """Freefall is doing a task, or the hands are on one."""
+        hands = getattr(self, "hands", None)
+        return bool(self.busy or (hands and hands.busy))
+
+    def ask(self, question):
+        """Ask out loud and wait for yes / no (hands' permission questions). No answer in 30 s = no."""
+        self.answered.clear()
+        self.answer, self.asking = None, "hands"
+        self.voice.say(question)
+        self.emit(("confirm", question.removeprefix("Should I ").rstrip("?")))
+        self.answered.wait(30)
+        self.asking = False
+        return bool(self.answer)
+
+    def _hands_done(self, text):
+        print(f"[hands] result: {text}")
+        self.emit(("result", text))
+        self.voice.say(text)
+        self.awake_until = time.monotonic() + FOLLOW_S
 
     def _watch_sleep(self, every=2.0):
         """Lid closed, lid opened: the clock jumped while this thread was frozen. The microphone stream
@@ -609,7 +663,12 @@ class Runner:
         began, self.utt_start = getattr(self, "utt_start", None) or time.monotonic(), None
         if self.muted:
             return
+        if getattr(self, "enrolling", None) is not None:
+            return self._enroll(text, began)
         if not self._addressed(text, began):
+            return
+        if not self._owner(began):
+            print(f"[voice] not your voice, ignored: {text!r}")
             return
         text = strip_wake(text) or text
         with self.hold_lock:
@@ -627,7 +686,7 @@ class Runner:
     def _addressed(self, text, began=None):
         """Jarvis rules: the wake word, or a follow-up soon after a reply, a yes/no to a question,
         the rest of a paused sentence, or "stop" while it works."""
-        if not WAKE or self.held or self.asking or (self.busy and is_stop(text)):
+        if not WAKE or self.held or self.asking or (self.working() and is_stop(text)):
             return True
         if self.ptt_t >= (began or time.monotonic()) - 1.0:  # Right Ctrl held while you spoke
             return True
@@ -651,7 +710,8 @@ class Runner:
             return False
         if not WAKE:
             return True
-        return bool(self.busy or self.asking or self.held or self.awake_left() > 0)
+        watching = getattr(self, "recorder", None) is not None and self.recorder.recording
+        return bool(self.working() or self.asking or self.held or watching or self.awake_left() > 0)
 
     def awake_left(self):
         """Seconds left in which no wake word is needed (for the orb's ring)."""
@@ -669,6 +729,14 @@ class Runner:
         self._act(text)  # they never finished it: go with what they said
 
     def _act(self, text):
+        if self.asking == "hands":  # the hands asked "Should I ...?"
+            self.answer = yes_no(text)
+            self.answered.set()
+            self.voice.stop()
+            self.emit(("caption", "Okay." if self.answer else "Okay, I won't."))
+            if self.answer is not None or len(words(text)) < 3:
+                return
+            # anything longer is a new request: the question counts as "no", then go on
         if self.asking:  # answering "Should I ...?"
             answer = yes_no(text)
             if answer is not None:
@@ -677,18 +745,137 @@ class Runner:
                 self.send("yes" if answer else "no")
                 self.emit(("caption", "Okay." if answer else "Okay, I won't."))
                 return
-        if self.busy and not is_stop(text) and len(words(text)) < 3:
+        if self.working() and not is_stop(text) and len(words(text)) < 3:
             return  # "Common." / "7." from the room must not cancel a task halfway; say 3+ words to replace it
         self.voice.stop()  # barge-in: stop talking, listen
-        if self.busy and is_stop(text):
+        if self.working() and is_stop(text):
             self.send("stop")
+            if getattr(self, "hands", None):
+                self.hands.stop()
             self.emit(("caption", "Stopped. Listening…"))
             self.voice.say("Okay, stopped.")
+            return
+        if self._voice_cmd(text):
+            return
+        if getattr(self, "recorder", None) is not None and self._teach(text):
             return
         self.emit(("heard", text))
         if not is_question(text):  # questions get their answer, not "On it." first
             self.voice.say(ACK.get(tts_language(text), "On it."))
+        if getattr(self, "context", "") and time.monotonic() < self.context_until:
+            text = f"{text} ({self.context})"  # "yes, join it" after "your meeting starts in 5 minutes"
+            self.context = ""
         self.send(f"task {text}")  # a running task is stopped first
+
+    def _start_proactive(self):
+        import buddy_proactive
+        self.proactive = buddy_proactive.Proactive(self._speak_up, lambda: self.muted or self.working() or bool(self.asking))
+
+    def _speak_up(self, text, context=""):
+        """Proactive: say it, open the follow-up window, and remember what "yes, join it" refers to."""
+        print(f"[proactive] {text}")
+        self._reply(text)
+        self.context, self.context_until = context, time.monotonic() + FOLLOW_S + 30
+
+    def _clip(self, began):
+        return self.mic.since(began - 0.3) if getattr(self, "mic", None) is not None else None
+
+    def _voiceid(self):
+        if self.voiceid is None:
+            import buddy_voiceid
+            self.voiceid = buddy_voiceid.VoiceID()
+        return self.voiceid
+
+    def _owner(self, began):
+        """False only when you enrolled your voice and this clearly isn't it."""
+        import os.path
+        if getattr(self, "mic", None) is None or not os.path.exists(os.path.expanduser("~/.freefall/voice.npy")):
+            return True
+        clip = self._clip(began)
+        return clip is None or self._voiceid().is_owner(clip) is not False
+
+    def _enroll(self, text, began):
+        clip = self._clip(began)
+        if clip is not None and len(clip) >= 1.2 * 16000:
+            self.enrolling.append(clip)
+        n = len(self.enrolling)
+        if n < 3:
+            self._reply("Good. Two more." if n == 1 else "One more." if n == 2 else "Say a full sentence, please.")
+            return
+        clips, self.enrolling = self.enrolling, None
+        ok = self._voiceid().enroll(clips)
+        self._reply("Got it. From now on I only listen to you." if ok else "I couldn't hear you clearly. Try again later.")
+
+    def _voice_cmd(self, text):
+        t = " ".join(words(text))
+        if t in VOICE_LEARN:
+            if getattr(self, "mic", None) is None:
+                self._reply("I can't reach the microphone, so I can't learn your voice.")
+            else:
+                self.enrolling = []
+                self._reply("Okay. Say three sentences, anything you like, one after another.")
+            return True
+        if t in VOICE_FORGET:
+            self._voiceid().forget()
+            self._reply("Done. I'll listen to everyone again.")
+            return True
+        return False
+
+    def _reply(self, text):
+        self.emit(("caption", text))
+        self.voice.say(text)
+        self.awake_until = time.monotonic() + FOLLOW_S
+
+    def _teach(self, text):
+        """Teach by showing: watch me / done, call it X / do my X / forget the X routine. True if handled."""
+        import buddy_teach as T
+        t = text.strip(" .!?")
+        if self.recorder.recording:
+            m = T.STOP.match(t)
+            if not m and not is_stop(t):
+                return True  # talking while showing is not a command
+            self.taught = self.recorder.stop()
+            if not self.taught:
+                self._reply("I didn't see you do anything, so there's nothing to save.")
+            elif m and m["name"]:
+                self._save_routine(m["name"])
+            else:
+                self.naming = True
+                self._reply(f"Got it, {len(self.taught)} steps. What should I call it?")
+            return True
+        if self.naming:
+            self.naming = False
+            m = T.NAMING.match(t)
+            self._save_routine(m["name"] if m else t)
+            return True
+        if T.START.match(t):
+            self.recorder.start()
+            self._reply("Watching. Do it once, then say: Jarvis, done, call it, and a name.")
+            return True
+        routines = T.load()
+        if T.LIST.match(t):
+            self._reply(("I know: " + ", ".join(routines) + ".") if routines else "You haven't taught me anything yet.")
+            return True
+        if (m := T.FORGET.match(t)) and (name := T.find(m["name"], routines)):
+            del routines[name]
+            T.save(routines)
+            self._reply(f"Forgot the {name} routine.")
+            return True
+        if (m := T.RUN.match(t)) and (name := T.find(m["name"], routines)):
+            self.emit(("heard", text))
+            self.voice.say(ACK.get(tts_language(text), "On it."))
+            self.send("task " + T.describe(name, routines[name]["steps"]))
+            return True
+        return False
+
+    def _save_routine(self, name):
+        import buddy_teach as T
+        name = T.clean_name(name) or "routine"
+        routines = T.load()
+        routines[name] = {"steps": self.taught, "taught": time.strftime("%Y-%m-%d")}
+        T.save(routines)
+        self.taught = None
+        self._reply(f"Saved. Say: Jarvis, do my {name}.")
 
     def _loop(self):
         env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
@@ -725,6 +912,12 @@ class Runner:
                 elif kind == "result":
                     self.busy = self.asking = False
                     self.awake_until = time.monotonic() + FOLLOW_S  # follow-ups need no wake word
+                    import buddy_hands
+                    if getattr(self, "hands", None) and (request := buddy_hands.handoff(val)):
+                        print(f"[hands] {request}")
+                        self.emit(("thinking", None))
+                        self.hands.run(request)
+                        continue  # the answer is spoken when the hands finish
                 elif kind == "confirm":
                     self.asking = True
                     self.voice.say(f"Should I {val}?")
@@ -735,6 +928,8 @@ class Runner:
                     self.voice.say(val)
                 elif kind == "result" and not spoke:  # the result usually repeats the last `say`
                     self.voice.say(val)
+                if kind == "result" and getattr(self, "proactive", None) and (brief := self.proactive.briefing()):
+                    self.voice.say(brief)  # first chat of the day: today's meetings, after the answer
                 if kind == "result" and self.once:
                     self.voice.idle.wait()
                     self.send("quit")
@@ -813,6 +1008,7 @@ def main():
                 import sounddevice as sd
 
                 def cb(data, *_):
+                    mic.push(data)
                     rms = float((data.astype("float32") ** 2).mean() ** 0.5)
                     self.level = max(rms * 12, self.level * 0.85)
                     if barge.feed(rms, voice.speaking):
@@ -1024,7 +1220,9 @@ def main():
 
     voice = Voice(events.put)
     barge = BargeIn()
+    mic = MicBuffer()
     runner = Runner(sys.argv[1:], events.put, voice)
+    runner.mic = mic
     orb = Orb()
     orb.show()
 

@@ -102,6 +102,21 @@ Options 2 and 3 are supported by Freefall but untested with buddy. Expect roughe
 
 Say "remember that …" to store a preference, and "forget everything" to clear the memory.
 
+## What else it can do
+
+| Say | What happens |
+|---|---|
+| **"Jarvis, what am I looking at?"** / "explain this error" / "read this to me" / "translate this into Hindi" | Answers about the screen without clicking anything |
+| **"Jarvis, find the PDF I downloaded yesterday and summarise it"** / "look up Sarvam's latest model" / "make a to-do list from this folder" | The **hands**: files, folders, the web, a terminal and code (Claude Code's engine). Reading and searching happen straight away; **creating or changing files and running commands are asked out loud first** ("Should I create the file notes.md?"). Long results go to `Documents/Jarvis`. When a long job finishes, it tells you |
+| **"Jarvis, watch me"** … do the task once … **"Jarvis, done, call it timesheet"** | Learns a routine by watching your clicks and typing. Later: **"Jarvis, do my timesheet"**. "What routines do you know?", "forget the timesheet routine". Don't type passwords while it watches; typing on sign-in or banking windows isn't kept |
+| **"Jarvis, undo that"** | Reverses its last task: closes what it opened, removes what it typed. Says so when something can't be undone (a sent message) |
+| **"Jarvis, go private"** / **"Jarvis, back"** | Private mode: nothing about the screen leaves the computer until you say "back" (simple commands like scroll still work). It also goes private by itself on windows titled like sign-in, banking or OTP pages (`private_titles` in config.toml) |
+| **"Jarvis, how much have I spent today?"** | Today's AI cost estimate, all lanes together. Set `daily_limit_usd` in config.toml to stop using AI after that much a day |
+| **"Jarvis, learn my voice"**, then three sentences | From then on it only obeys your voice (others are ignored). "Jarvis, forget my voice" turns it off. Too strict or too loose: set `BUDDY_VOICE_MATCH` (default 0.45). The first time downloads a ~28 MB voice model |
+| (nothing: it speaks up) | **Meeting reminders** 5 minutes before events in your Calendar app ("Your Standup starts in 5 minutes. Want me to join it?"), and a **morning briefing** after your first chat of the day. Allow Calendar access when asked. `BUDDY_PROACTIVE=off` silences it |
+
+Turn the hands off with `BUDDY_HANDS=off`; pick their model with `BUDDY_HANDS_MODEL` (default `claude-sonnet-5-5`) and the most one request may spend with `BUDDY_HANDS_BUDGET` (default `1.0`, US$). They use your Anthropic key, never your Claude account, and don't load your Claude Code plugins or settings.
+
 ## Safety and privacy: please read
 
 - **Screenshots of your screen go to Anthropic** on every step of a task. It refuses to look while a

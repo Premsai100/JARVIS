@@ -38,11 +38,12 @@ $wheel = Get-ChildItem "$here\freefall-*.whl" | Select-Object -First 1
 $extras = if ($LocalSpeech) { "voice,local-stt" } else { "voice" }
 & $vpy -m pip install --quiet --upgrade pip
 & $vpy -m pip install --quiet --force-reinstall --no-deps "$($wheel.FullName)"
-& $vpy -m pip install --quiet "$($wheel.FullName)[$extras]" "PySide6-Essentials==6.12.1"
+& $vpy -m pip install --quiet "$($wheel.FullName)[$extras]" "PySide6-Essentials==6.12.1" `
+    "claude-agent-sdk==0.2.198" "onnxruntime==1.23.2" "numpy==2.5.5"   # hands lane; voice recognition
 if ($LASTEXITCODE -ne 0) { throw "pip install failed (see above)" }
 
 Write-Host "4/5 Copying buddy and writing settings (existing settings are kept)..."
-foreach ($f in "buddy.py", "add-startup.ps1", "remove-startup.ps1") { Copy-Item "$here\$f" "$Root\$f" -Force }
+foreach ($f in @((Get-ChildItem "$here\buddy*.py").Name) + @("add-startup.ps1", "remove-startup.ps1")) { Copy-Item "$here\$f" "$Root\$f" -Force }
 New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null
 $cfg = Join-Path $ConfigDir "config.toml"
 if (-not (Test-Path $cfg)) {

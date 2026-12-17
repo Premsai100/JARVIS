@@ -805,6 +805,54 @@ def foreground_app() -> str | None:
         k.CloseHandle(h)
 
 
+def foreground_title() -> str:
+    """Title of the window in front ("" when unknown): for private mode on banking and sign-in pages."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            u = ctypes.windll.user32
+            hwnd = u.GetForegroundWindow()
+            buf = ctypes.create_unicode_buffer(512)
+            u.GetWindowTextW(hwnd, buf, 512)
+            return buf.value
+        if sys.platform == "darwin":
+            import Quartz
+            from AppKit import NSWorkspace
+
+            pid = NSWorkspace.sharedWorkspace().frontmostApplication().processIdentifier()
+            for w in Quartz.CGWindowListCopyWindowInfo(
+                Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID
+            ) or []:
+                if w.get("kCGWindowOwnerPID") == pid and w.get("kCGWindowLayer") == 0:
+                    return str(w.get("kCGWindowName") or "")
+    except Exception:
+        pass
+    return ""
+
+
+PRIVATE_ON = {"go private", "private mode", "private mode on", "be private", "stop looking", "don't look",
+              "dont look", "privacy mode", "privacy mode on"}
+PRIVATE_OFF = {"back", "come back", "you can look", "you can look now", "private mode off", "privacy mode off",
+               "go public", "look again", "i'm back", "im back", "stop private mode"}
+UNDO = {"undo", "undo that", "undo it", "undo the last thing", "take that back", "revert that", "reverse that",
+        "undo what you did"}
+_SPEND = re.compile(r"how much (?:have|did|has) (?:i|we|you|it) (?:spen[dt]|cost)|\b(?:spent|spending|cost|costing)\b.*\btoday\b")
+
+SCREEN_HINT = (
+    "When the user asks about what is on the screen (what is this, explain this error, read this to me, translate "
+    "this, summarize this page, what does this chart say), answer from the screenshot with say, then done, without "
+    "clicking or typing. Reading aloud or translating may take several sentences; anything else stays short."
+)
+HANDS_HINT = (
+    "You also have a helper that works without the screen: files and folders, the web, a terminal and code. When "
+    "the user wants an answer or a result that needs those (find or read a file, look something up, research, "
+    "download, run a command, write or edit a document, check a project), do not do it on screen: reply with "
+    "exactly one line, done \"HANDS: <the request, restated so it stands on its own>\". Keep doing on screen what "
+    "the user wants to see happen on screen (open, click, type, scroll, send)."
+)
+
+
 class LoopControl:
     """run --loop's control channel: one line per message on stdin.
 
@@ -925,10 +973,32 @@ async def _loop(args, cfg, out, control, make_brain, current_brain, monitor, kil
 
     notes = AppNotes.in_data_dir(cfg.data_dir)
     stronger = None  # cfg.escalate, made on first use
+    from . import spend
+
+    private = [False]  # "go private": nothing leaves the computer until "back"
+    last_done: dict = {}  # the last task, for "undo that"
+
+    def commands(text: str) -> str | None:
+        """Private mode, the cost meter and undo-less replies, answered without the model."""
+        t = spoken(text).lower().strip(" .!?,")
+        if t in PRIVATE_ON:
+            private[0] = True
+            return "Private mode: I won't look at the screen. Say 'Jarvis, back' when you're ready."
+        if t in PRIVATE_OFF and private[0]:
+            private[0] = False
+            return "I'm back."
+        if _SPEND.search(t):
+            return spend.spoken_total(cfg.data_dir, cfg.daily_limit_usd)
+        if t in UNDO and not last_done:
+            return "There's nothing to undo yet."
+        return None
+
+    def on_usage(model, tin, tout) -> None:
+        spend.add(cfg.data_dir, spend.price(model, tin, tout))
 
     async def one(text: str, instant_ok: bool = True, escalated: str = "") -> None:
         killswitch.reset()
-        if (reply := remember(text)) is not None:
+        if (reply := remember(text)) is not None or (reply := commands(text)) is not None:
             out(f"task: {text}")
             out(f"result: done after 0 turn(s), 0 command(s): {reply}")
             return
@@ -945,7 +1015,22 @@ async def _loop(args, cfg, out, control, make_brain, current_brain, monitor, kil
             k = frame.width / display.width_pt
             x, y = (pos[0] - display.x) * k, (pos[1] - display.y) * k
             pointer = (int(x), int(y)) if 0 <= x < frame.width and 0 <= y < frame.height else None
-        lines = instant_lines(text, frame, pointer, front) if frame is not None and instant_ok else None
+        undo = spoken(text).lower().strip(" .!?,") in UNDO
+        lines = instant_lines(text, frame, pointer, front) if frame is not None and instant_ok and not undo else None
+        if not lines:
+            title = foreground_title()
+            why = None
+            if private[0]:
+                why = "Private mode is on, so I'm not looking at the screen. Say 'Jarvis, back' to turn it off."
+            elif title and any(k in title.lower() for k in cfg.private_titles):
+                # ponytail: substring match on the window title; tune private_titles in config.toml
+                why = "That window looks private (a sign-in or banking page), so I won't look at it. Switch windows and ask again."
+            elif cfg.daily_limit_usd > 0 and spend.today(cfg.data_dir) >= cfg.daily_limit_usd:
+                why = f"Today's AI limit of ${cfg.daily_limit_usd:.2f} is used up. Simple commands still work."
+            if why:
+                out(f"task: {text}")
+                out(f"result: asked after 0 turn(s), 0 command(s): {why}")
+                return
         planner = None
         if lines:
             out(f"instant: {' | '.join(lines)}")
@@ -958,6 +1043,7 @@ async def _loop(args, cfg, out, control, make_brain, current_brain, monitor, kil
         current_brain[0] = brain
         brain.frontmost_app = foreground_app  # per-app notes and the "did it open?" check need the app in front
         brain.app_notes = notes
+        brain.on_usage = on_usage
         if monitor:
             brain.user_idle = monitor.idle_for
         request = tasks.add(text, activate=True)
@@ -965,6 +1051,17 @@ async def _loop(args, cfg, out, control, make_brain, current_brain, monitor, kil
         if not lines:  # the planner gets this conversation and the long-term memory, fenced as untrusted data
             if cfg.persona:
                 brain.hints.append(f"How to talk (the user's choice): {cfg.persona}")
+            brain.hints.append(SCREEN_HINT)
+            if getattr(args, "hands", False):
+                brain.hints.append(HANDS_HINT)
+            if undo:
+                brain.hints.append(
+                    f"The user said {text!r}: undo your last task, {last_done['text']!r} (it ended: "
+                    f"{last_done['summary']!r}; the commands you ran: {' | '.join(last_done['commands'])[:600]}). "
+                    "Reverse its effect on screen: close what it opened, remove what it typed (the app's undo, "
+                    "control+z or command+z, or select and delete it), reopen what it closed. If it cannot be undone "
+                    "(a message already sent, a file deleted for good), say so with say, then done, without acting."
+                )
             if escalated:
                 brain.hints.append(
                     "A faster model already tried this task and stopped (" + escalated + "). Some steps may be done: "
@@ -996,6 +1093,10 @@ async def _loop(args, cfg, out, control, make_brain, current_brain, monitor, kil
             memory.save(mem_path, memory.record(memory.load(mem_path), spoken(text)))  # finished requests only
         history.append((text, result.summary or result.status, True))
         del history[:-8]
+        if not undo:
+            last_done.clear()
+            last_done.update(text=text, summary=result.summary or result.status,
+                             commands=[t.command for t in result.timings])
         out(result_line(result))
 
     def report(t: asyncio.Task) -> None:  # a failed task must say so, not vanish
@@ -1582,6 +1683,12 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--decider", help="local | openai:gpt-6-luna | structured:<provider> | jev | nemotron")
     r.add_argument("--text", help="task text")
     r.add_argument("--voice", action="store_true", help="listen on the microphone")
+    r.add_argument(
+        "--hands",
+        action="store_true",
+        help="run --loop: a helper with files, web and a terminal exists; hand such requests to it "
+        "(the planner answers done \"HANDS: <request>\")",
+    )
     r.add_argument(
         "--loop",
         action="store_true",

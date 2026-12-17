@@ -199,6 +199,10 @@ class Config:
     app_response_timeout_s: float = 1.5
     escalate: str = ""  # run --loop: a stronger planner for one retry when a task gets stuck ("" = off)
     persona: str = ""  # run --loop: how the planner talks back (a style note in every planner prompt)
+    daily_limit_usd: float = 0.0  # run --loop: stop using AI models after this much today (0: no limit)
+    # run --loop: window titles (lower case, part of the title) that switch on private mode by themselves
+    private_titles: list[str] = field(default_factory=lambda: ["password", "sign in", "log in", "login", "netbanking",
+                                                               "net banking", "internet banking", "bank", "paypal", "otp"])
     settle_quiet_s: float = 0.0  # wait until the screen is still this long after an action (0: off)
     settle_max_s: float = 3.0
     coordinate_space: str = "auto"  # how the planner writes X Y: auto (per provider) | pixels | norm1000
