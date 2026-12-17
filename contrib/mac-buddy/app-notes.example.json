@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "apps": {
+    "Microsoft Teams": [
+      "To open a chat with someone: press command+e, type their name, wait 1000, then click their name in the list that drops down.",
+      "In an open chat the message box is at the bottom: click it, type the message, and press return only when the user asked to send.",
+      "command+n starts a new chat; the left rail switches between Chat, Teams, Calendar and Activity."
+    ],
+    "Google Chrome": [
+      "command+l focuses the address bar: type a web address or a search, then press return.",
+      "command+t new tab, command+w close tab, control+tab next tab, command+shift+t reopens the last closed tab."
+    ],
+    "Safari": [
+      "command+l focuses the address bar: type a web address or a search, then press return.",
+      "command+t new tab, command+w close tab, control+tab next tab."
+    ],
+    "Microsoft Outlook": [
+      "command+n starts a new email: the To box is focused first, tab moves to Subject, tab again to the body.",
+      "option+command+f searches mail. Send (command+return) only when the user asked to send."
+    ],
+    "Claude": [
+      "The left sidebar lists projects and recent chats; click a chat title to open it.",
+      "To find an older chat, use Search at the top of the sidebar and type part of its title."
+    ]
+  }
+}

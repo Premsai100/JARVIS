@@ -767,15 +767,24 @@ def instant_lines(text: str, frame, pointer, app: str | None, platform: str | No
     return lines
 
 
-# Windows apps whose screen is never sent to the model (exe names, lower case).
+# Apps whose screen is never sent to the model, lower case: Windows exe names and macOS app names.
 PRIVATE_APPS = {"1password", "bitwarden", "keepass", "keepassxc", "lastpass", "dashlane", "enpass", "nordpass",
-                "credentialuibroker", "consent"}
+                "credentialuibroker", "consent", "1password 7", "keychain access", "passwords"}
 # The Start menu / search in front after an instant "open": nothing matched.
 START_MENU = {"searchhost", "startmenuexperiencehost", "searchapp"}
 
 
 def foreground_app() -> str | None:
-    """Executable name of the window in front, e.g. "chrome" (Windows only)."""
+    """The app in front: its executable name on Windows ("chrome"), the name macOS shows on a Mac
+    ("Google Chrome"); None elsewhere or when it cannot tell."""
+    if sys.platform == "darwin":
+        try:
+            from AppKit import NSWorkspace
+
+            front = NSWorkspace.sharedWorkspace().frontmostApplication()
+            return str(front.localizedName()) if front is not None and front.localizedName() else None
+        except Exception:
+            return None
     if sys.platform != "win32":
         return None
     import ctypes

@@ -1,11 +1,11 @@
-"""Freefall buddy for Windows: a glowing orb companion that listens, acts and talks back.
+"""Freefall buddy for Windows and macOS: a glowing orb companion that listens, acts and talks back.
 
 Runs one warm `freefall run --loop --voice` (capture, model connection and microphone stay
 up between requests; scroll / new tab / open <app> run with no model call) and drives it.
   - Orb: idles by your cursor, rings pulse with your voice while listening, shimmers
     while thinking, flies with a comet trail to each click and bursts a ripple there,
     pulses while speaking. Amber = dry run. Hidden from screenshots, never clickable.
-  - Talks back with Sarvam Bulbul (SARVAM_API_KEY), else the Windows voice.
+  - Talks back with Sarvam Bulbul (SARVAM_API_KEY), else the system voice (Windows or macOS).
   - Conversation: speak while it talks and it stops talking and listens. Speak while
     it works: "stop" / "wait" / "ruko" / "bas" halts it, anything else replaces the task.
   - Wake word: start or end with "Jarvis" / "buddy" ("Jarvis, open Chrome", "how are you, buddy?").
@@ -16,14 +16,16 @@ up between requests; scroll / new tab / open <app> run with no model call) and d
   python buddy.py --live                # acts for real, asks before risky steps
   python buddy.py --live --no-confirm   # acts for real, never asks
   python buddy.py --selftest            # logic checks, no UI
-  Started at sign-in by a shortcut in the Startup folder (pythonw, no window); output goes to ~/.freefall/buddy.log
+  Push to talk: hold Right Ctrl (Windows) or Right Option (Mac).
+  Started at sign-in (Windows Startup shortcut / macOS login agent); output goes to ~/.freefall/buddy.log
 Extra args go straight to `freefall run`. Ctrl+C in the terminal quits.
 """
 import ctypes, difflib, os, queue, re, signal, sqlite3, subprocess, sys, tempfile, threading, time, wave
 from collections import deque
 
 # Freefall runs from the same Python environment as buddy (python.exe, also when buddy runs under pythonw)
-PY = os.path.join(os.path.dirname(sys.executable), "python.exe")
+MAC, WIN = sys.platform == "darwin", sys.platform == "win32"
+PY = os.path.join(os.path.dirname(sys.executable), "python.exe" if WIN else "python")
 
 # --------------------------------------------------------------------------- parsing
 
@@ -141,8 +143,22 @@ def chunks(text, first=90, rest=240):
 
 
 def load_keys(names=("ANTHROPIC_API_KEY", "SARVAM_API_KEY")):
-    """API keys from Windows Credential Manager when they are not in the environment.
-    Store once:  cmdkey /generic:freefall/SARVAM_API_KEY /user:freefall /pass:<key>"""
+    """API keys from Windows Credential Manager (or the macOS Keychain) when they are not in the environment.
+    Windows, store once:  cmdkey /generic:freefall/SARVAM_API_KEY /user:freefall /pass:<key>
+    Mac, store once:      security add-generic-password -s freefall/SARVAM_API_KEY -a freefall -w <key>"""
+    if MAC:
+        found = []
+        for name in names:
+            if os.environ.get(name):
+                continue
+            r = subprocess.run(["security", "find-generic-password", "-s", f"freefall/{name}", "-w"],
+                               capture_output=True, text=True)
+            if r.returncode == 0 and r.stdout.strip():
+                os.environ[name] = r.stdout.strip()
+                found.append(name)
+        return found
+    if not WIN:
+        return []
     from ctypes import wintypes
 
     class CRED(ctypes.Structure):
@@ -190,6 +206,16 @@ def slept(last, now, every=2.0):
 
 def single_instance():
     """False when another buddy is already running (two would act twice)."""
+    if not WIN:
+        import fcntl
+        global _lock
+        os.makedirs(os.path.expanduser("~/.freefall"), exist_ok=True)
+        _lock = open(os.path.expanduser("~/.freefall/buddy.lock"), "w")
+        try:
+            fcntl.flock(_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # held until buddy exits
+            return True
+        except OSError:
+            return False
     ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\FreefallBuddy")
     return ctypes.windll.kernel32.GetLastError() != 183  # ERROR_ALREADY_EXISTS
 
@@ -351,7 +377,8 @@ def selftest():
 
 class Voice:
     """Speaks one line at a time and can be cut off mid-word (barge-in).
-    Sarvam Bulbul when SARVAM_API_KEY is set (SARVAM_TTS_SPEAKER, default shubh), else Windows SAPI."""
+    Sarvam Bulbul when SARVAM_API_KEY is set (SARVAM_TTS_SPEAKER, default shubh), else the system voice
+    (Windows SAPI, macOS `say`)."""
 
     def __init__(self, emit):
         self.emit, self.key = emit, os.environ.get("SARVAM_API_KEY")
@@ -394,6 +421,9 @@ class Voice:
             open(path, "wb").write(base64.b64decode("".join(json.load(r)["audios"])))
 
     def _sapi(self, text, path):
+        if MAC:
+            subprocess.run(["say", "--file-format=WAVE", "--data-format=LEI16@22050", "-o", path, text], check=True)
+            return
         if self.ps is None:
             cmd = ("Add-Type -AssemblyName System.Speech;"
                    "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;"
@@ -412,13 +442,21 @@ class Voice:
             self._sarvam(text, path)
         except Exception as e:
             if not getattr(self, "_warned", False):
-                print(f"[buddy] Sarvam voice failed ({type(e).__name__}: {e}); using Windows voice")
+                print(f"[buddy] Sarvam voice failed ({type(e).__name__}: {e}); using the system voice")
                 self._warned = True
             self._sapi(text, path)
         return path
 
-    def _run(self):
+    def _play(self, path):
+        """Start playing a WAV without waiting; returns a stop function."""
+        if MAC:
+            proc = subprocess.Popen(["afplay", path])
+            return proc.terminate
         import winsound
+        winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC)
+        return lambda: winsound.PlaySound(None, 0)
+
+    def _run(self):
         while True:
             text = self.q.get()
             self.cut.clear()
@@ -435,9 +473,9 @@ class Voice:
                     break
                 with wave.open(path) as w:
                     seconds = w.getnframes() / w.getframerate()
-                winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC)
+                stop = self._play(path)
                 if self.cut.wait(seconds + 0.05):
-                    winsound.PlaySound(None, 0)  # barge-in: stop mid-word
+                    stop()  # barge-in: stop mid-word
                     break
             self.recent.append((text, time.monotonic()))
             self.last_end = time.monotonic()
@@ -481,8 +519,29 @@ class BargeIn:
 # --------------------------------------------------------------------------- freefall loop
 
 
+def ptt_down():
+    """Push-to-talk key held: Right Ctrl on Windows, Right Option on a Mac (most Macs have no right Ctrl)."""
+    if WIN:
+        return bool(ctypes.windll.user32.GetAsyncKeyState(0xA3) & 0x8000)
+    if MAC:
+        try:
+            import Quartz
+            return bool(Quartz.CGEventSourceKeyState(Quartz.kCGEventSourceStateCombinedSessionState, 61))
+        except Exception:
+            return False
+    return False
+
+
 def release_modifiers():
     """After killing a run mid-action, let go of any Ctrl/Shift/Alt it may still hold."""
+    if MAC:
+        try:
+            import Quartz
+            for code in (55, 56, 58, 59, 54, 60, 61, 62):  # command, shift, option, control (left and right)
+                Quartz.CGEventPost(Quartz.kCGHIDEventTap, Quartz.CGEventCreateKeyboardEvent(None, code, False))
+        except Exception:
+            pass
+        return
     for vk in (0x10, 0x11, 0x12):
         ctypes.windll.user32.keybd_event(vk, 0, 2, 0)
 
@@ -702,6 +761,7 @@ class Runner:
 
 def main():
     if sys.stdout is None:  # started by pythonw (Windows startup): no console, so log to a file
+        # (on a Mac the login item sends output to the same log itself)
         log = os.path.expanduser("~/.freefall/buddy.log")
         if os.path.exists(log) and os.path.getsize(log) > 2_000_000:
             os.replace(log, log + ".old")
@@ -720,6 +780,12 @@ def main():
     import math
 
     app = QApplication(sys.argv[:1])  # Qt makes the process per-monitor DPI aware itself
+    if MAC:
+        try:  # a menu-bar helper: no Dock icon, never steals focus from the app you're using
+            from AppKit import NSApplication
+            NSApplication.sharedApplication().setActivationPolicy_(1)  # accessory
+        except Exception:
+            pass
     events = queue.Queue()
 
     class Orb(QWidget):
@@ -728,10 +794,12 @@ def main():
                              | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus)
             for a in (Qt.WA_TranslucentBackground, Qt.WA_ShowWithoutActivating, Qt.WA_TransparentForMouseEvents):
                 self.setAttribute(a)
+            if MAC:
+                self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)  # tool windows hide when buddy is not the active app
             scr = QGuiApplication.primaryScreen()
             # ponytail: primary monitor only; one Orb per QScreen if you use several
             self.setGeometry(scr.geometry())
-            self.dpr = scr.devicePixelRatio()
+            self.dpr = 1.0 if MAC else scr.devicePixelRatio()  # Freefall reports points on a Mac, pixels on Windows
             self.state, self.dry, self.caption, self.caption_t = "idle", False, "Starting…", time.monotonic()
             self.pos, self.target, self.ripple_at = QPointF(QCursor.pos()), None, None
             self.trail, self.ripples, self.level = deque(maxlen=28), [], 0.0
@@ -756,6 +824,19 @@ def main():
                 print(f"[buddy] mic level unavailable: {e}")
 
         def showEvent(self, e):
+            if MAC:
+                try:  # keep it out of screenshots, on every Space, over full-screen apps
+                    import objc
+                    win = objc.objc_object(c_void_p=int(self.winId())).window()
+                    if os.environ.get("BUDDY_VISIBLE_IN_CAPTURE") != "1":
+                        win.setSharingType_(0)  # NSWindowSharingNone
+                    win.setCollectionBehavior_(1 | 256)  # canJoinAllSpaces | fullScreenAuxiliary
+                    win.setIgnoresMouseEvents_(True)
+                except Exception as ex:
+                    print(f"[buddy] orb window setup: {ex}")
+                return
+            if not WIN:
+                return
             hwnd, u = int(self.winId()), ctypes.windll.user32
             # noactivate | toolwindow | transparent (click-through)
             u.SetWindowLongW(hwnd, -20, u.GetWindowLongW(hwnd, -20) | 0x8000000 | 0x80 | 0x20)
@@ -825,7 +906,7 @@ def main():
             self.level *= 0.92
             want = 1.0 if runner.visible() else 0.0
             self.shown += (want - self.shown) * (0.18 if want else 0.06)  # quick in, slow fade out
-            if ctypes.windll.user32.GetAsyncKeyState(0xA3) & 0x8000:  # Right Ctrl: push to talk
+            if ptt_down():  # Right Ctrl (Windows) / Right Option (Mac): push to talk
                 if time.monotonic() - runner.ptt_t > 0.3:
                     voice.stop()  # pressing it also cuts buddy off
                 runner.ptt_t = time.monotonic()

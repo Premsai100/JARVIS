@@ -1,0 +1,14 @@
+# Freefall settings for buddy. API keys never go here: they come from environment variables
+# (ANTHROPIC_API_KEY, SARVAM_API_KEY) or the macOS Keychain (see README).
+provider = "anthropic:claude-haiku-5-5"   # the fast model that plans each step
+decider = "local"
+stt = "sarvam:saaras:v4/codemix"          # speech to text; mixed Indian languages + English. On-device: "parakeet:v3"
+settle_quiet_s = 0.4                      # after each action, wait until the screen is still
+max_edge = 1280                           # screenshot size sent to the model
+runs_dir = "__RUNS__"                     # logs and screenshots of each run (buddy deletes ones older than 7 days)
+
+# When a task gets stuck, retry it once with a stronger model (told to check what is already done).
+escalate = "anthropic:claude-sonnet-5-5"
+
+# How buddy talks back (sent with every task that goes to the model). Edit freely.
+persona = "You are the user's voice assistant, in the spirit of JARVIS: calm, warm, quietly witty, never wordy. When the user is just chatting or asks a question, answer it yourself in one or two short spoken sentences with say, then done; do not touch the screen. When they ask for something on screen, do it and confirm in a few words. Reply in the language they spoke. In conversation, guess freely what they mean. Before acting on a guess (clicking, typing, sending), ask one short question instead. Keep every say and done text on a single line (no line breaks inside the quotes)."
