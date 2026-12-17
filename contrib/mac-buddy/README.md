@@ -80,7 +80,7 @@ Options 2 and 3 are supported by Freefall but untested with buddy. Expect roughe
 
 ## First-day tips
 
-- Say **"Jarvis"** first. Follow-ups within 15 seconds don't need it.
+- Say **"Jarvis"** first. Up to two follow-ups within 15 seconds don't need it; after that, say "Jarvis" again.
 - **"Stop"** or **Esc twice** halts everything. When it asks *"Should I…?"*, answer **yes** or **no**.
 - Hold **Right Option** while speaking to talk to it without the wake word.
 - Use **headphones**. With loud speakers it can hear itself.
@@ -92,7 +92,7 @@ Options 2 and 3 are supported by Freefall but untested with buddy. Expect roughe
 | Do this | What happens |
 |---|---|
 | Say **"Jarvis, open TextEdit"** (or "buddy …") | The orb appears and does it. Simple things (open an app, scroll, new tab) need no AI and take well under a second |
-| Keep talking within 15 s of its reply | Follow-ups need no wake word; the cyan ring shows the time left |
+| Keep talking within 15 s of its reply | Up to two follow-ups need no wake word; the cyan ring shows the time left |
 | Hold **Right Option** while speaking | Counts as talking to it, no wake word |
 | Talk while it speaks | It stops and listens |
 | Say **"stop" / "wait" / "ruko" / "bas"** | It halts the current task |

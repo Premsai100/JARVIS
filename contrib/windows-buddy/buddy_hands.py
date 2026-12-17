@@ -25,7 +25,8 @@ VOICE_RULES = (
     "you and your final answer is read aloud: one to three short spoken sentences, plain words, no markdown, no "
     "lists, no code, no file paths longer than needed. Put anything long (documents, code, tables, research "
     "notes) into a file, in ~/Documents/Jarvis unless the user said where, and say where it is. Do the work "
-    "yourself; ask a question only when you truly can't guess. To look at files and folders use Glob, Grep, Read and LS, not shell commands. Reply in the language the user spoke."
+    "yourself; ask a question only when you truly can't guess. To look at files and folders use Glob, Grep, Read and LS, not shell commands. If the request names a window title, the file or folder in it is probably "
+    "what they mean: search the whole home folder for it before asking where it is. Reply in the language the user spoke."
 )
 
 

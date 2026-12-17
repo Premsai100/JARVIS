@@ -5,6 +5,7 @@ decider = "local"
 stt = "sarvam:saaras:v4/codemix"          # speech to text; mixed Indian languages + English. On-device: "parakeet:v3"
 settle_quiet_s = 0.4                      # after each action, wait until the screen is still
 max_edge = 1280                           # screenshot size sent to the model
+max_tokens = 1200                         # longest reply per step; Indian scripts need more tokens per word
 runs_dir = "__RUNS__"                     # logs and screenshots of each run (buddy deletes ones older than 7 days)
 
 # When a task gets stuck, retry it once with a stronger model (told to check what is already done).

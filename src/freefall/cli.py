@@ -837,12 +837,15 @@ PRIVATE_OFF = {"back", "come back", "you can look", "you can look now", "private
                "go public", "look again", "i'm back", "im back", "stop private mode"}
 UNDO = {"undo", "undo that", "undo it", "undo the last thing", "take that back", "revert that", "reverse that",
         "undo what you did"}
-_SPEND = re.compile(r"how much (?:have|did|has) (?:i|we|you|it) (?:spen[dt]|cost)|\b(?:spent|spending|cost|costing)\b.*\btoday\b")
+_SPEND = re.compile(r"how much (?:have|did|has) (?:i|we|you|it) (?:spen[dt]|cost)|\b(?:spent|spending|cost|costing)\b.*"
+                    r"\b(?:today|so far|up to now|upto now|till now|until now|this session)\b|\bhow much (?:cost|money|spend)\b.*\b(?:we|i|you)\b")
 
 SCREEN_HINT = (
     "When the user asks about what is on the screen (what is this, explain this error, read this to me, translate "
     "this, summarize this page, what does this chart say), answer from the screenshot with say, then done, without "
-    "clicking or typing. Reading aloud or translating may take several sentences; anything else stays short."
+    "clicking or typing. Reading aloud or translating may take several sentences; anything else stays short. The user "
+    "hears you, so answer with say, never an answer card, and keep each say under 60 words: give the gist and offer "
+    "to go on, or hand a full walk-through of a long file or document to the helper if you have one."
 )
 HANDS_HINT = (
     "You also have a helper that works without the screen: files and folders, the web, a terminal and code. When "

@@ -103,6 +103,7 @@ WAKE = set() if os.environ.get("BUDDY_WAKE", "").lower() in ("off", "0", "no") e
     "jarvis", "jarvish", "jarvi", "javis", "jervis", "jarves",  # not "buddy": speech-to-text hears it as "body"
     "जार्विस", "जारविस", "జార్విస్", "ஜார்விஸ்", "ಜಾರ್ವಿಸ್", "ജാർവിസ്"}
 FOLLOW_S = 15  # after a reply, keep listening this long without the wake word
+MAX_FOLLOW = 2  # ...for at most this many requests in a row; then "Jarvis" again
 
 
 def strip_wake(text):
@@ -308,6 +309,7 @@ def selftest():
     r.heard("Same 5.")
     assert sent[-1] == "task open notepad"  # a fragment while busy changes nothing
     r.busy = False
+    r.chain = 0  # (the follow-up limit is tested on its own below)
     r.heard("so, um, open the")
     r._release(r.hold_gen)
     assert sent[-1] == "task so, um, open the" and not r.held
@@ -343,6 +345,9 @@ def selftest():
         r.heard("आता"); assert len(sent) == n  # lone word in the follow-up window: ignored
         r.busy = True; r.heard("what are you doing there"); assert len(sent) == n  # working: room talk ignored
         r.busy = False
+        r.chain = 0; r.heard("open the downloads folder"); r.heard("now scroll down a bit")
+        n = len(sent); r.heard("we should talk about the demo later"); assert len(sent) == n  # third in a row: ignored
+        r.heard("Jarvis, scroll up"); assert sent[-1] == "task scroll up" and r.chain == 0  # the wake word resets it
         r.awake_until = time.monotonic() + 5
         r.heard("now type hello world")
         assert sent[-1] == "task now type hello world"  # follow-up, no wake word
@@ -693,6 +698,7 @@ class Runner:
             print(f"[voice] not your voice, ignored: {text!r}")
             return
         text = strip_wake(text) or text
+        text = re.sub(r"(?i)\b(\w+)(?:[\s,]+\1\b)+", r"\1", text)  # "open open Outlook" -> "open Outlook"
         with self.hold_lock:
             if self.held:  # the rest of a paused sentence
                 text, self.held = f"{self.held.rstrip(' .,!?')} {text}", ""
@@ -718,9 +724,14 @@ class Runner:
                 return False  # while it works only "Jarvis ..." or "stop" reach it, not the room
             if len(words(text)) < 2 and yes_no(text) is None and not self._asked():
                 return False  # a lone word in the room ("aata", "okay") is not a request
+            if getattr(self, "chain", 0) >= MAX_FOLLOW and not self._asked():
+                return False  # two follow-ups in a row already: say "Jarvis" again
             began = began or time.monotonic()
             last_end = getattr(self.voice, "last_end", 0.0)
-            return getattr(self.voice, "speaking", False) or began < max(self.awake_until, last_end + FOLLOW_S)
+            ok = getattr(self.voice, "speaking", False) or began < max(self.awake_until, last_end + FOLLOW_S)
+            self.chain = getattr(self, "chain", 0) + ok
+            return ok
+        self.chain = 0
         if not stripped:  # just "Jarvis?"
             self.voice.stop()
             self.voice.say("Yes?")
@@ -762,11 +773,13 @@ class Runner:
 
     def _act(self, text):
         if self.asking == "hands":  # the hands asked "Should I ...?"
+            if yes_no(text) is None and len(words(text)) < 3:
+                return  # a stray word in the room is not an answer: keep waiting
             self.answer = yes_no(text)
             self.answered.set()
             self.voice.stop()
             self.emit(("caption", "Okay." if self.answer else "Okay, I won't."))
-            if self.answer is not None or len(words(text)) < 3:
+            if self.answer is not None:
                 return
             # anything longer is a new request: the question counts as "no", then go on
         if self.asking:  # answering "Should I ...?"
@@ -946,6 +959,12 @@ class Runner:
                     self.awake_until = time.monotonic() + FOLLOW_S  # follow-ups need no wake word
                     import buddy_hands
                     if getattr(self, "hands", None) and (request := buddy_hands.handoff(val)):
+                        try:
+                            from freefall.cli import foreground_app, foreground_title
+                            if title := foreground_title():
+                                request += f" (The window in front is {foreground_app() or 'an app'}, titled {title!r}.)"
+                        except Exception:
+                            pass
                         print(f"[hands] {request}")
                         self.emit(("thinking", None))
                         self.hands.run(request)
